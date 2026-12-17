@@ -2,14 +2,14 @@
 
 | Priority | Item | Target | Status |
 | --- | --- | --- | --- |
-| P0 | Standards docs (README, AGENTS, SPRINTS, BACKLOG, CONTRIBUTING, RELEASES, SECURITY), MIT LICENSE, PR template | Sprint 0 | In PR |
-| P0 | GitHub Actions CI: `npm ci`, `npm run lint`, `npm run build` | Sprint 0 | In PR |
-| P0 | Delete test lead `pitchkit-test+20261217@example.com` before reporting counts | Sprint 0 | Open |
-| P1 | Supabase URL/key from `VITE_*` env vars + `.env.example` | Sprint 1 | Planned |
-| P1 | `leads` schema + insert-only RLS as versioned migration in `supabase/migrations/` | Sprint 1 | Planned |
-| P1 | Case-insensitive unique email on `leads`; duplicate submit still shows success | Sprint 1 | Planned |
-| P1 | Footer attribution "Developed by Mad Mallard Solutions · MIT License" | Sprint 1 | Planned |
-| P1 | Visit → signup funnel by `source` (privacy-respecting analytics) | Sprint 1 | Planned |
+| P0 | Standards docs (README, AGENTS, SPRINTS, BACKLOG, CONTRIBUTING, RELEASES, SECURITY), MIT LICENSE, PR template | Sprint 0 | Done (#2) |
+| P0 | GitHub Actions CI: `npm ci`, `npm run lint`, `npm run build` | Sprint 0 | Done (#2) |
+| P0 | Delete test lead `pitchkit-test+20261217@example.com` before reporting counts | Sprint 0 | Done (table empty; views exclude test rows) |
+| P1 | Supabase URL/key from `VITE_*` env vars + `.env.example` | Sprint 1 | Done (Sprint 1 PR) |
+| P1 | `leads` schema + insert-only RLS as versioned migration in `supabase/migrations/` | Sprint 1 | Done (Sprint 1 PR) |
+| P1 | Case-insensitive unique email on `leads`; duplicate submit still shows success | Sprint 1 | Done (Sprint 1 PR) |
+| P1 | Footer attribution "Developed by Mad Mallard Solutions · MIT License" | Sprint 1 | Done (Sprint 1 PR) |
+| P1 | Visit → signup funnel by `source` (privacy-respecting analytics) | Sprint 1 | Done (Sprint 1 PR) |
 | P1 | Athlete profile + business picker + priced pitch generation (provider adapter) | Sprint 2 | Planned |
 | P1 | Shareable pitch page | Sprint 2 | Planned |
 | P1 | Founding-user launch email to `leads` (needs owner OK before sending) | Sprint 2 | Planned |

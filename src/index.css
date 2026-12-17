@@ -208,3 +208,4 @@ a { color: inherit; }
   .brand { font-size: 20px; }
   .card, .tier, .modal { padding: var(--s4); }
 }
+.footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

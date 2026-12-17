@@ -15,7 +15,7 @@ Sprints run sequentially; scope and dates adjust to capacity. Each sprint record
 - [x] Signup capture tagged by page `source` and chosen `tier`
 - [x] Deployed to Vercel production: https://pitchkit-topaz.vercel.app
 - [x] End-to-end test signup recorded (`pitchkit-test+20261217@example.com`)
-- [ ] Repository standards docs, CI and license (PR `docs/sprint-0-project-docs`)
+- [x] Repository standards docs, CI and license (PR #2)
 
 **Acceptance:** A visitor can submit an email from every capture point and a row appears in `leads`; reads are blocked for anonymous clients; production build and lint pass.
 
@@ -25,14 +25,17 @@ Sprints run sequentially; scope and dates adjust to capacity. Each sprint record
 
 **Goal:** Bring the landing page up to Mad Mallard standards so anyone can run it against their own backend.
 
-- CI (lint + build) on every PR; README badges verified by `badges.py --mode check`
-- Move Supabase URL/key to `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY`, add `.env.example`
-- Commit the `leads` schema and RLS policy as a versioned SQL migration
-- Case-insensitive unique email (duplicate signup shows success, stores one row)
-- Footer attribution: "Developed by Mad Mallard Solutions · MIT License"
-- Lightweight, privacy-respecting page analytics (visits → signups by `source`)
+- [x] CI (lint + build) on every PR; README badges verified by `badges.py --mode check`
+- [x] Move Supabase URL/key to `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY`, add `.env.example`
+- [x] Commit the `leads` schema and RLS policy as a versioned SQL migration
+- [x] Case-insensitive unique email (duplicate signup shows success, stores one row)
+- [x] Footer attribution: "Developed by Mad Mallard Solutions · MIT License"
+- [x] Lightweight, privacy-respecting page analytics (visits → signups by `source`)
+- [ ] Vercel Production/Preview env vars set before the next `vercel --prod` (owner)
 
 **Acceptance:** Clean checkout + `.env` pointing at a fresh Supabase/Postgres project reproduces the page and signup flow; CI green; no hardcoded project IDs in source.
+
+**Outcome:** Migration `unique_email_and_funnel` applied to the `pitchkit` project and verified with the anon key: insert 201, case-variant duplicate 409/23505 (UI shows success), invalid `ref` rejected, reads of `leads`/`page_visits`/views denied, delete denied; test rows removed. Supabase security advisor: no findings. Lint/build pass.
 
 ## Sprint 2 — MVP pitch generator (Free tier)
 

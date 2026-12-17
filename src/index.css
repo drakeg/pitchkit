@@ -133,7 +133,7 @@ a { color: inherit; }
 .tiers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); align-items: stretch; }
 .tier { position: relative; display: flex; flex-direction: column; background: var(--surface); border: var(--bw) solid var(--border); border-radius: var(--radius); padding: var(--s5); }
 .tier.rec { border: 2px solid var(--accent); box-shadow: var(--shadow-rec); transform: scale(1.03); z-index: 1; }
-.badge { position: absolute; top: 0; left: 50%; transform: translate(-50%, -50%); background: var(--accent); color: var(--on-accent); font: 600 13px/1 var(--font-body); padding: 6px 12px; border-radius: var(--radius); white-space: nowrap; }
+.badge { position: absolute; top: 0; left: 50%; transform: translate(-50%, -50%); background: var(--accent); color: var(--on-accent); font: 600 14px/1 var(--font-body); padding: 6px 12px; border-radius: var(--radius); white-space: nowrap; }
 .price { margin-top: var(--s3); font: 800 40px/1 var(--font-head); }
 .price span { font: var(--small); color: var(--muted); }
 .tier.rec .price { color: var(--accent); }
@@ -163,7 +163,7 @@ a { color: inherit; }
 .footer .wrap { display: flex; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; }
 
 /* ===== Modal ===== */
-.modal-bg { position: fixed; inset: 0; z-index: 50; background: rgba(23, 36, 28, 0.45); display: flex; align-items: center; justify-content: center; padding: var(--s3); animation: fade 200ms var(--ease); }
+.modal-bg { position: fixed; inset: 0; z-index: 50; background: color-mix(in srgb, var(--text) 45%, transparent); display: flex; align-items: center; justify-content: center; padding: var(--s3); animation: fade 200ms var(--ease); }
 .modal { position: relative; width: 100%; max-width: 520px; background: var(--surface); border: var(--bw) solid var(--border); border-radius: var(--radius); padding: var(--s5); animation: pop 240ms var(--ease); }
 .modal .capture, .modal .success { margin-top: var(--s4); }
 .modal-x { position: absolute; top: var(--s3); right: var(--s3); background: none; border: 0; padding: var(--s2); cursor: pointer; color: var(--muted); border-radius: var(--radius); }

@@ -41,14 +41,18 @@ Sprints run sequentially; scope and dates adjust to capacity. Each sprint record
 
 **Goal:** An athlete can generate one complete, priced pitch for one local business.
 
-- Athlete profile form: name, school, division, sport, position, season highlights, social reach
-- Business picker: category + name/location (manual entry first)
-- Pitch generation behind a provider adapter (AI provider configurable by env; no hardwired vendor)
-- Pitch output: opener, what the business gets, a dollar ask, deliverables, follow-up plan (day 4 / day 10)
-- Shareable public pitch page with unguessable URL
-- Founding-user email to leads announcing the free pitch
+- [x] Athlete profile form: name, school, division, sport, position, season highlights, social reach (`/app`)
+- [x] Business picker: category + name/location (manual entry first)
+- [x] Pitch generation behind a provider adapter (`src/pitch/generate.js`; built-in `template` provider, `VITE_PITCH_PROVIDER` selects; AI provider = future server-side adapter)
+- [x] Pitch output: opener, what the business gets, a dollar ask, deliverables, follow-up plan (day 4 / day 10)
+- [x] Shareable public pitch page with unguessable URL (`/p/<128-bit hex>`, RPC-only access)
+- [ ] Founding-user email to leads announcing the free pitch (needs owner OK)
+- [ ] Link `/app` from the landing page (owner decision: ends the pre-launch "waitlist" framing)
+- [ ] Browser walk-through on a preview deployment (blocked by Vercel deployment protection login)
 
 **Acceptance:** From a blank profile to a shareable pitch page in under 5 minutes; every pitch contains a specific price and deliverables; generation failures show a clear retry message.
+
+**Outcome (PR):** Unit tests (`npm test`, node:test) cover price/deliverables/follow-up presence, price scaling and caps, and validation errors. Migration `create_pitches` applied; anon RPC tests: create 200, missing price rejected (22023), get by slug 200, unknown slug `null`, direct table read denied. Full path (generate → save → load) ~0.8 s. Preview deploy serves `/`, `/app`, `/p/<slug>` via SPA rewrite.
 
 ## Sprint 3 — Accounts, tracker and reminders (Athlete Pro features)
 

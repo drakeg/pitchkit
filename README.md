@@ -27,6 +27,13 @@ Local sponsor pitches for small-college athletes. PitchKit helps D2, D3, NAIA an
 - Row-level security allows inserts only; anonymous clients cannot read leads, visits or the reporting views
 - Hosted on Vercel; any static host works (`dist/` after build)
 
+## Pitch builder (Sprint 2)
+
+- `/app` — athlete profile + business form → priced pitch, deliverables and a day-4/day-10 follow-up plan; copy as text or save for a share link
+- `/p/<id>` — public pitch page; the id is 128 random bits and pitches can only be read by exact id (`get_pitch` RPC), never listed
+- Generation runs through `src/pitch/generate.js`. The built-in `template` provider needs no external service; set `VITE_PITCH_PROVIDER` to choose another registered provider. AI providers must run server-side so no key reaches the browser.
+- Static hosts must rewrite unknown paths to `index.html` (see `vercel.json`).
+
 ## Setup
 
 Prerequisites: Node.js 20.19+ (22 recommended) and npm.
@@ -35,6 +42,7 @@ Prerequisites: Node.js 20.19+ (22 recommended) and npm.
 npm ci
 npm run dev       # http://localhost:5173 (add --host for LAN testing)
 npm run lint
+npm test          # node:test unit tests
 npm run build     # outputs dist/
 npm run preview
 ```

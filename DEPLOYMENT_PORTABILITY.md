@@ -1,0 +1,49 @@
+# Independent deployment, configuration and customer branding
+
+## Mandatory product principle
+
+Every Mad Mallard project must be designed so an independent operator can obtain the source, build, configure, deploy, operate, upgrade, back up and recover it in their own environment without needing Mad Mallard Solutions' accounts, infrastructure, domains, credentials, private services or permission. Apply this principle to the entire product and all integrated components, not only databases. It is a release acceptance requirement for new products; existing products must record and prioritize gaps without halting unrelated authorized work.
+
+## Deployment and infrastructure
+
+- Prefer portable application runtimes, standard protocols, open formats and reproducible builds. Keep core business logic independent of cloud-specific APIs; isolate optional providers behind documented interfaces.
+- For server applications, provide a reproducible OCI container image and Docker Compose example where technically applicable, plus documented native/bare-metal installation requirements. Make ports, bind addresses, hostnames, public/base URLs, reverse proxy/TLS behavior, data paths, resource limits, and health/readiness endpoints configurable. Use safe production defaults; isolated LAN test settings must not silently become public production defaults.
+- Design containers for operation on Docker, Kubernetes (including EKS), and container services (including ECS) without assuming local writable disks, a specific cloud account, or a particular orchestrator. Document platform-specific examples, limitations, persistent volume requirements, external service dependencies and supported architectures. Do not advertise an untested platform as supported. Serverless, desktop, static-site and embedded projects need an appropriate equivalent, not unnecessary containers or databases.
+- Cloud platforms and managed services are optional deployment choices whenever feasible. Vercel, AWS, Supabase, Cloudflare and other services may be used for testing or managed offerings but must not become mandatory dependencies simply because they are convenient. An essential vendor-specific feature requires an explicit architectural justification, documented alternatives and clear limits.
+- Never require Mad Mallard-operated telemetry, update servers, authentication, license servers or API proxies to use the open-source core. Optional network integrations must be disclosed, configurable, and independently replaceable or disableable where feasible. Document offline behavior and fail clearly when a required provider is unavailable.
+- Publish exact prerequisites, build/run commands, configuration reference, supported versions, deployment examples, upgrade and rollback procedures, troubleshooting, backup/restore and operational security guidance. An independent clean checkout must be sufficient to follow them.
+
+## Database, persistence and integrations
+
+- Let operators choose their preferred supported database engine and hosting provider. For typical database-backed web applications, plan portable relational support (SQLite for suitable single-instance installs and PostgreSQL for concurrent/server deployments; evaluate MariaDB/MySQL and other engines where appropriate). Supabase is an optional managed PostgreSQL provider, not a separate mandatory database engine. Do not force a database on projects that do not need one. Document supported engines and versions, limitations, and prioritized gaps for additional engines; claims require actual compatibility tests.
+- Centralize database access behind a tested adapter or ORM; avoid vendor-specific SQL in shared application logic, or isolate it with equivalent tests. Support configurable connection URLs or host, port, database, username, credentials, TLS, timeouts and connection pooling as applicable. Use versioned migrations, safe initialization, transactional integrity and documented cross-engine export/import where feasible. Never silently switch to a temporary or different database on failure.
+- Treat file storage, uploads, queues, caches, email/SMTP, authentication/SSO, identity providers, search, payments, AI/model services, API endpoints, CDN, logging, observability, DNS and other integrations the same way: use configurable providers, sensible self-hostable defaults where possible, standard interfaces, and documented optional adapters. Preserve upstream licensing and attribution. Do not force unnecessary infrastructure.
+- Data, credentials, user accounts, branding and configuration belong to the operator. Keep persistent state outside replaceable application images; document ownership, permissions, retention, deletion, export, backup and tested restore. Never overwrite or erase existing state during initialization or upgrades.
+
+## Configuration and secure installation
+
+- Supply a documented example configuration (such as .env.example), with variables, types, required/optional status, safe defaults and precedence. Never commit real credentials, default administrator passwords, personal IPs, account IDs or machine-specific paths as required configuration. Support environment variables, secret files or secret managers for deployment secrets. Do not expose secrets in frontend bundles, logs, screenshots, exports or diagnostic output.
+- Provide a guided first-run setup and browser administration for ordinary settings when appropriate. Infrastructure configuration may require deployment-time environment variables, configuration files or a protected operator-only wizard; never expose arbitrary database/network configuration to unauthenticated visitors. Validate connections and configuration, redact secrets, fail closed and persist settings securely. Restrict sensitive changes to authorized operators and document restart/reconfiguration requirements.
+- Preserve the existing secure first-administrator setup standard: trusted installation context or one-time authorization, database-backed accounts, atomic closure, password hashing, no default credentials, recovery documentation and concurrency tests. Do not enable insecure bootstrap as a workaround for serverless deployment.
+- Development and CI may select specific test providers and fixtures; those choices must not be hardwired into the distributable product. No paid service or new external account/project without required authorization.
+
+## Customer-facing identity and attribution
+
+- Do not place "Mad Mallard", "Mad Mallard Solutions", Mad Mallard-prefixed product names, developer logos or developer promotional text in application headers, navigation, login headers, hero areas, dashboard mastheads, or guest-facing mastheads. Use a neutral product/function name by default and the customer's configurable name/logo/colors where applicable. Do not assume the customer is a Mad Mallard entity.
+- Support consistent customer identity throughout the complete solution, including integrated open-source components, admin and login interfaces, public pages, emails, PDFs, reports, QR signs, print layouts, and exports where relevant and technically possible. Avoid forced upstream product branding except where legally required; document any non-removable third-party attribution. Validate accessibility, safe uploads, fallback assets and branding consistency.
+- Standard visible developer attribution belongs in a modest footer (or an About/legal panel for non-web products without footers), e.g. **Developed by Mad Mallard Solutions · MIT License**. Substitute the actual verified license and link to license text when possible. Keep attribution factual, unobtrusive and distinct from the customer's identity. Preserve all copyright notices, license files and mandatory upstream notices; do not impose restrictions beyond the actual license. Repository names, source copyright notices and development documentation may retain Mad Mallard naming. No forced external tracking or marketing links.
+- Customer branding configuration must not change authorization boundaries or expose secrets. Test default branding, custom branding and missing/invalid assets across applicable surfaces. Where an output has a footer, use the same restrained attribution convention subject to space, accessibility and applicable licensing.
+
+## Release and PR acceptance checklist
+
+Record applicability, evidence and outstanding gaps for each item; do not assert success merely because a configuration file exists.
+
+- Independent clean checkout/build/install without the author's personal infrastructure.
+- Documented supported deployment targets and configurable runtime/infrastructure dependencies; at least one verified independent deployment path for the product.
+- Verified tests for every advertised database engine and supported integration contract; migration/upgrade, restart persistence and backup/restore evidence.
+- Secure example configuration, secret handling, first-run setup and recovery; no unauthorized provider dependencies or default credentials.
+- Customer-controlled branding across relevant surfaces; no Mad Mallard identity in headers; actual license and developer attribution in footer/About; required upstream notices intact.
+- CI and smoke tests covering supported configurations; record actual platform/engine validation and limitations. Never claim unexecuted checks passed.
+- README, AGENTS, CONTRIBUTING, SPRINTS, BACKLOG and RELEASES aligned; track portability deficiencies in the prioritized backlog and block pilot/production release on unresolved applicable critical gates.
+
+For legacy projects, audit first and implement incremental, reviewable fixes that preserve existing data and deployment compatibility. A missing optional platform adapter is not an excuse to stop unrelated development. Do not replace working customer systems or provision external services without authorization.

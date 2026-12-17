@@ -1,0 +1,34 @@
+# Prioritized backlog
+
+| Priority | Item | Target | Status |
+| --- | --- | --- | --- |
+| P0 | Standards docs (README, AGENTS, SPRINTS, BACKLOG, CONTRIBUTING, RELEASES, SECURITY), MIT LICENSE, PR template | Sprint 0 | In PR |
+| P0 | GitHub Actions CI: `npm ci`, `npm run lint`, `npm run build` | Sprint 0 | In PR |
+| P0 | Delete test lead `pitchkit-test+20261217@example.com` before reporting counts | Sprint 0 | Open |
+| P1 | Supabase URL/key from `VITE_*` env vars + `.env.example` | Sprint 1 | Planned |
+| P1 | `leads` schema + insert-only RLS as versioned migration in `supabase/migrations/` | Sprint 1 | Planned |
+| P1 | Case-insensitive unique email on `leads`; duplicate submit still shows success | Sprint 1 | Planned |
+| P1 | Footer attribution "Developed by Mad Mallard Solutions · MIT License" | Sprint 1 | Planned |
+| P1 | Visit → signup funnel by `source` (privacy-respecting analytics) | Sprint 1 | Planned |
+| P1 | Athlete profile + business picker + priced pitch generation (provider adapter) | Sprint 2 | Planned |
+| P1 | Shareable pitch page | Sprint 2 | Planned |
+| P1 | Founding-user launch email to `leads` (needs owner OK before sending) | Sprint 2 | Planned |
+| P1 | Auth + first-run admin setup page | Sprint 3 | Planned |
+| P1 | Prospect tracker + day-4/day-10 reminder emails | Sprint 3 | Planned |
+| P2 | PDF export of pitches | Sprint 3 | Planned |
+| P1 | Stripe checkout: Athlete Pro $15/mo, Team License $2,500/yr | Sprint 4 | Planned |
+| P2 | Team License roster management | Sprint 4 | Planned |
+| P2 | Docker Compose (app + Postgres) self-host path | Sprint 5 | Planned |
+| P2 | Department branding (school name/logo/colors) | Sprint 5 | Planned |
+| P2 | Business discovery near campus (map/search) instead of manual entry | Future | Backlog |
+| P2 | Pitch templates per business category (pizza, gym, car wash, dentist…) | Future | Backlog |
+
+## Parallel commercial workstream (never blocks development)
+
+| Item | Status |
+| --- | --- |
+| Track signups by `source` and `tier` weekly | Open |
+| Reach out to 3–5 D3/NAIA/JUCO athletic departments about Team License | Needs owner OK |
+| Collect first athlete feedback on a generated pitch | After Sprint 2 |
+
+Prioritization: P0 blocks safe operation or the current sprint; P1 delivers the MVP path to a paying customer; P2 is enhancement. Presence on this list does not mean an item is done.

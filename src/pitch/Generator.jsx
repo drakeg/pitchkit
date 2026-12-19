@@ -2,6 +2,10 @@ import { useState } from 'react'
 import { CATEGORIES, DIVISIONS, generatePitch, pitchAsText } from './generate'
 import { savePitch } from './store'
 import { CopyButton, PitchBody } from './PitchBody'
+import PdfButton from './PdfButton'
+import Shell from '../auth/Shell'
+import { useSession } from '../auth/session'
+import { addProspect } from '../tracker/store'
 
 const blankProfile = { name: '', school: '', division: '', sport: '', position: '', highlights: '', followers: '' }
 const blankBusiness = { name: '', category: '', location: '', contact: '' }
@@ -16,12 +20,14 @@ export default function Generator() {
   const [pitch, setPitch] = useState(null)
   const [status, setStatus] = useState({ s: 'idle' })
   const [link, setLink] = useState('')
+  const [tracked, setTracked] = useState(false)
+  const session = useSession()
   const p = (k) => ({ value: profile[k], onChange: (e) => setProfile({ ...profile, [k]: e.target.value }) })
   const b = (k) => ({ value: business[k], onChange: (e) => setBusiness({ ...business, [k]: e.target.value }) })
 
   async function generate(e) {
     e?.preventDefault()
-    setStatus({ s: 'working' }); setLink('')
+    setStatus({ s: 'working' }); setLink(''); setTracked(false)
     try {
       setPitch(await generatePitch(profile, business))
       setStatus({ s: 'idle' })
@@ -35,6 +41,13 @@ export default function Generator() {
     try {
       const slug = await savePitch(profile, business, pitch)
       setLink(`${window.location.origin}/p/${slug}`)
+      if (session) {
+        // The link is already saved; a tracker hiccup shouldn't fail the share.
+        try {
+          await addProspect({ business_name: business.name.trim().slice(0, 120), pitch_slug: slug, deal_value: Number(pitch.ask?.amount) || null, status: 'drafted' })
+          setTracked(true)
+        } catch { /* user can add it from the tracker's "saved pitches" list */ }
+      }
       setStatus({ s: 'idle' })
     } catch (err) {
       setStatus({ s: 'error', msg: err.message, retry: share })
@@ -42,11 +55,10 @@ export default function Generator() {
   }
 
   return (
-    <main className="wrap app-page">
-      <a href="/" className="brand"><img src="/logo.svg" alt="" width="28" height="28" />PitchKit</a>
-      <h1>Build your free sponsor pitch</h1>
-      <p className="lede">Fill in two short sections. You'll get a priced pitch, deliverables and a follow-up plan you can send today.</p>
-      <form className="card intake-form" onSubmit={generate} noValidate>
+    <Shell>
+      <h1 className="no-print">Build your free sponsor pitch</h1>
+      <p className="lede no-print">Fill in two short sections. You'll get a priced pitch, deliverables and a follow-up plan you can send today.</p>
+      <form className="card intake-form no-print" onSubmit={generate} noValidate>
         <fieldset>
           <legend>You</legend>
           <Field label="Full name"><input required autoComplete="name" {...p('name')} /></Field>
@@ -78,17 +90,20 @@ export default function Generator() {
       {pitch && (
         <section aria-live="polite">
           <PitchBody pitch={pitch} />
-          <div className="card">
+          <div className="card no-print">
             <h3>Follow-up plan</h3>
             <ul>{pitch.followUp.map((f) => <li key={f.day}><strong>Day {f.day}:</strong> {f.message}</li>)}</ul>
           </div>
-          <div className="actions">
+          <div className="actions no-print">
             <CopyButton text={pitchAsText(pitch)} />
+            <PdfButton />
             <button className="btn btn-primary" onClick={share} disabled={status.s === 'saving'}>{status.s === 'saving' ? 'Saving…' : 'Get a shareable link'}</button>
           </div>
-          {link && <p role="status">Share this link with the business: <a href={link}>{link}</a> <CopyButton text={link} label="Copy link" /></p>}
+          {tracked && <p role="status" className="no-print">Added to your <a href="/tracker">tracker</a>. Mark it Sent once you've pitched them.</p>}
+          {link && !session && session !== undefined && <p className="small no-print"><a href="/login?next=/tracker">Create a free account</a> to track this pitch and get follow-up reminders.</p>}
+          {link && <p role="status" className="no-print">Share this link with the business: <a href={link}>{link}</a> <CopyButton text={link} label="Copy link" /></p>}
         </section>
       )}
-    </main>
+    </Shell>
   )
 }

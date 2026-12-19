@@ -10,6 +10,7 @@ Prefer Conventional Commits to clarify changes, but manually verify impact befor
 
 ## History
 
+- Unreleased — Sprint 3: accounts (`/login`), first-run admin setup (`/setup`), prospect tracker (`/tracker`), day-4/day-10 reminder edge function, PDF export, `create_pitch` rate limiting, `npm run test:db`. Requires migration `20261219120000_accounts_tracker_reminders.sql`; reminders also need the `send-reminders` function, its secrets and a daily schedule (README).
 - Unreleased — Sprint 2: free pitch builder at `/app`, shareable pitch pages at `/p/<id>`, `npm test` in CI. Requires migration `20261217203000_create_pitches.sql`.
 - Unreleased — Sprint 1: env-based Supabase config, versioned migrations, case-insensitive unique email, visit→signup funnel, footer attribution. **Deploy note:** set `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` in Vercel before deploying.
 - Unreleased — Sprint 0 landing page live at https://pitchkit-topaz.vercel.app (`0.0.0`).

@@ -10,8 +10,10 @@
 | P1 | Case-insensitive unique email on `leads`; duplicate submit still shows success | Sprint 1 | Done (Sprint 1 PR) |
 | P1 | Footer attribution "Developed by Mad Mallard Solutions · MIT License" | Sprint 1 | Done (Sprint 1 PR) |
 | P1 | Visit → signup funnel by `source` (privacy-respecting analytics) | Sprint 1 | Done (Sprint 1 PR) |
-| P1 | Athlete profile + business picker + priced pitch generation (provider adapter) | Sprint 2 | Planned |
-| P1 | Shareable pitch page | Sprint 2 | Planned |
+| P1 | Athlete profile + business picker + priced pitch generation (provider adapter) | Sprint 2 | Done (Sprint 2 PR, template provider) |
+| P1 | Shareable pitch page | Sprint 2 | Done (Sprint 2 PR) |
+| P2 | Server-side AI pitch provider (Vercel/Node function, provider via env) | Future | Backlog — needs owner OK for a paid AI account |
+| P2 | Rate limiting / abuse protection on `create_pitch` | Sprint 3 | Planned |
 | P1 | Founding-user launch email to `leads` (needs owner OK before sending) | Sprint 2 | Planned |
 | P1 | Auth + first-run admin setup page | Sprint 3 | Planned |
 | P1 | Prospect tracker + day-4/day-10 reminder emails | Sprint 3 | Planned |

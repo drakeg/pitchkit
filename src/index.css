@@ -209,3 +209,16 @@ a { color: inherit; }
   .card, .tier, .modal { padding: var(--s4); }
 }
 .footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---------- Pitch builder (Sprint 2) ---------- */
+.app-page { padding-block: var(--s6); display: grid; gap: var(--s4); max-width: 760px; }
+.intake-form { display: grid; gap: var(--s4); }
+.intake-form fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.intake-form legend { font-family: var(--font-head); font-weight: 700; margin-bottom: var(--s2); }
+.field { display: grid; gap: var(--s1); font-size: var(--small); }
+.field input, .field select { font: inherit; font-size: 1rem; padding: 10px 12px; border: var(--bw) solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--text); }
+.pitch h2 { margin-top: 0; }
+.pitch ul, .app-page ul { padding-left: 1.2em; }
+.actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
+.alert { color: #b42318; }
+.muted { color: var(--muted); }

@@ -58,14 +58,18 @@ Sprints run sequentially; scope and dates adjust to capacity. Each sprint record
 
 **Goal:** Turn one-off pitches into a pipeline the athlete actually follows up on.
 
-- Database-backed auth (email + password and/or magic link)
-- First-run admin setup page: when no admin exists, enter email + password; closes atomically after the first admin is created
-- Prospect tracker: business, status (drafted / sent / follow-up / yes / no), deal value
-- Follow-up reminders by email on day 4 and day 10
-- PDF export of a pitch
-- Unlimited pitches, every business category (gated to Pro in Sprint 4)
+- [x] Database-backed auth: email + password and magic link (`/login`, Supabase Auth)
+- [x] First-run admin setup (`/setup`): one-time DB-generated token, claimed atomically; closes after the first admin
+- [x] Prospect tracker (`/tracker`): business, status (drafted / sent / follow-up / yes / no), deal value, totals; owner-only RLS
+- [x] Follow-up reminders on day 4 and day 10 (`due_reminders` + `send-reminders` edge function; dry-run until an email provider is approved)
+- [x] PDF export of a pitch (print-to-PDF with print styles)
+- [x] Unlimited pitches, every business category (gated to Pro in Sprint 4); `create_pitch` rate limits
+- [ ] Apply migration to the Supabase project and deploy `send-reminders` (owner)
+- [ ] Email provider account (Resend) + daily schedule (needs owner OK)
 
 **Acceptance:** Reminder emails send on schedule in a test environment; concurrent first-run setup attempts create exactly one admin; existing data survives redeploys.
+
+**Outcome (PR):** `npm run test:db` on local Postgres 16: 12 concurrent setup claims → 1 admin, 0 tokens left; wrong/anon/repeat claims rejected; re-applying the migration keeps the admin and issues no token; tracker rows invisible to other users and anon; clients can't forge `sent_at`/reminder fields or change owner; reminders due exactly on day 4 and day 10, once each, late runs send only day 10, won deals stop; 21st anonymous pitch in an hour rejected. Live email sending not yet run (no provider account).
 
 ## Sprint 4 — Payments and Team License
 

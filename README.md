@@ -34,6 +34,39 @@ Local sponsor pitches for small-college athletes. PitchKit helps D2, D3, NAIA an
 - Generation runs through `src/pitch/generate.js`. The built-in `template` provider needs no external service; set `VITE_PITCH_PROVIDER` to choose another registered provider. AI providers must run server-side so no key reaches the browser.
 - Static hosts must rewrite unknown paths to `index.html` (see `vercel.json`).
 
+## Accounts, tracker and reminders (Sprint 3)
+
+- `/login` — email + password or emailed magic link (Supabase Auth; passwords are hashed by Supabase, min 8 chars)
+- `/tracker` — prospect tracker: business, status (drafted / sent / follow-up / yes / no), deal value, pipeline and won totals. Rows are owner-only by RLS. Signed-in pitches are saved to the account and added to the tracker automatically.
+- **Download PDF** on the pitch builder and pitch pages opens the print dialog with print styles, so *Save as PDF* gives a clean pitch.
+- `create_pitch` is rate-limited per hour: 20 per anonymous IP, 60 per account, 2,000 site-wide (error `P0429`).
+
+### First-run administrator setup
+
+A fresh database (no row in `public.admins`) holds a one-time setup token generated inside the database; no default credentials ship.
+
+1. Open `/setup`, create the administrator account (or sign in), and return to `/setup`.
+2. In the Supabase SQL editor run `select token from private.bootstrap_token;` and paste the token.
+3. The token is deleted in the same statement that creates the admin, so concurrent attempts produce exactly one admin and setup closes for good. Later sign-ups are ordinary users.
+
+Re-running migrations or redeploying never issues a new token once an admin exists. **Recovery** (lost admin): as the database owner run `insert into public.admins (user_id) select id from auth.users where email = 'you@example.com';`, or to reopen setup: `delete from public.admins; insert into private.bootstrap_token default values;`.
+
+### Reminders
+
+When a prospect is marked **Sent**, the athlete gets a follow-up email on day 4 and day 10 (day 4 is skipped if it is already past day 10; *Yes*/*No* stops reminders). Due rows come from `due_reminders()`; the edge function `supabase/functions/send-reminders` sends them and records each with `mark_reminder_sent()`.
+
+- Secrets: `CRON_SECRET` (required), `SITE_URL`, and `RESEND_API_KEY` + `REMINDER_FROM`. Without the Resend pair the function runs in **dry-run mode** (reports counts, sends and marks nothing).
+- Deploy: `supabase functions deploy send-reminders --no-verify-jwt` (the function checks `x-cron-secret` itself).
+- Schedule daily with `pg_cron` + `pg_net`, keeping the secret in Vault:
+
+```sql
+select cron.schedule('pitchkit-reminders', '0 14 * * *', $$
+  select net.http_post(
+    url := 'https://<project-ref>.supabase.co/functions/v1/send-reminders',
+    headers := jsonb_build_object('x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'pitchkit_cron_secret')));
+$$);
+```
+
 ## Setup
 
 Prerequisites: Node.js 20.19+ (22 recommended) and npm.
@@ -74,7 +107,9 @@ vercel --prod
 
 ## Testing
 
-CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `npm ci`, `npm run lint` and `npm run build` on pushes to `main` and on PRs. There are no unit tests yet; signup is verified manually by submitting a `pitchkit-test+<date>@example.com` address and checking the `leads` table.
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `npm ci`, `npm run lint`, `npm test` and `npm run build` on pushes to `main` and on PRs.
+
+`npm run test:db` applies every migration to a throwaway local Postgres (15+; set `PGHOST`/`PGPORT`, user `postgres`) with a small Supabase stub, then tests first-run setup (wrong token, repeat, 12-way concurrent claim, upgrade re-run), tracker RLS, day-4/day-10 reminder scheduling and `create_pitch` rate limits. Signup is verified manually by submitting a `pitchkit-test+<date>@example.com` address and checking the `leads` table.
 
 ## Project docs
 

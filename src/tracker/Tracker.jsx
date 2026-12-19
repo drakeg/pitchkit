@@ -1,0 +1,114 @@
+import { useCallback, useEffect, useState } from 'react'
+import Shell from '../auth/Shell'
+import { useSession } from '../auth/session'
+import { STATUSES, STATUS_LABELS, money, nextReminder, parseDealValue, summarize } from './model'
+import { addProspect, deleteProspect, listMyPitches, listProspects, updateProspect } from './store'
+
+const blank = { business_name: '', contact: '', deal_value: '', status: 'drafted', pitch_slug: '' }
+
+export default function Tracker() {
+  const session = useSession()
+  const [rows, setRows] = useState(null)
+  const [pitches, setPitches] = useState([])
+  const [form, setForm] = useState(blank)
+  const [err, setErr] = useState('')
+
+  const load = useCallback(async () => {
+    try {
+      const [p, mine] = await Promise.all([listProspects(), listMyPitches()])
+      setRows(p); setPitches(mine)
+    } catch (e) { setErr(e.message) }
+  }, [])
+
+  useEffect(() => {
+    if (session === null) window.location.replace('/login?next=/tracker')
+    else if (session) load()
+  }, [session, load])
+
+  const run = async (fn) => { setErr(''); try { await fn() } catch (e) { setErr(e.message) } }
+  const replace = (row) => setRows((rs) => rs.map((r) => (r.id === row.id ? row : r)))
+
+  const add = (e) => { e.preventDefault(); run(async () => {
+    const row = await addProspect({
+      business_name: form.business_name.trim(), contact: form.contact.trim() || null, status: form.status,
+      deal_value: parseDealValue(form.deal_value), pitch_slug: form.pitch_slug || null,
+    })
+    setRows((rs) => [row, ...rs]); setForm(blank)
+  }) }
+
+  const tracked = new Set((rows ?? []).map((r) => r.pitch_slug).filter(Boolean))
+  const untracked = pitches.filter((p) => !tracked.has(p.slug))
+  const sum = summarize(rows ?? [])
+
+  return (
+    <Shell>
+      <h1>Prospect tracker</h1>
+      <p className="lede">Mark a pitch <strong>Sent</strong> and we'll email you a follow-up reminder on day 4 and day 10.</p>
+      {err && <p role="alert" className="alert">{err} <button className="btn btn-secondary" onClick={() => { setErr(''); load() }}>Retry</button></p>}
+      {rows === null && !err && <p role="status">Loading…</p>}
+      {rows && (
+        <>
+          <dl className="stats">
+            <div><dt>Open</dt><dd>{sum.open}</dd></div>
+            <div><dt>Pipeline</dt><dd>{money(sum.pipelineValue)}</dd></div>
+            <div><dt>Won</dt><dd>{sum.won}</dd></div>
+            <div><dt>Won value</dt><dd>{money(sum.wonValue)}</dd></div>
+          </dl>
+
+          <form className="card tracker-add" onSubmit={add}>
+            <h2 className="h3">Add a prospect</h2>
+            <label className="field"><span>Business</span><input required maxLength={120} value={form.business_name} onChange={(e) => setForm({ ...form, business_name: e.target.value })} /></label>
+            <label className="field"><span>Contact (optional)</span><input maxLength={200} value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} /></label>
+            <label className="field"><span>Deal value (optional)</span><input inputMode="decimal" placeholder="$250" value={form.deal_value} onChange={(e) => setForm({ ...form, deal_value: e.target.value })} /></label>
+            <label className="field"><span>Status</span>
+              <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>{STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}</select>
+            </label>
+            <button className="btn btn-primary">Add</button>
+          </form>
+
+          {untracked.length > 0 && (
+            <div className="card">
+              <h2 className="h3">Your saved pitches</h2>
+              <ul className="plain">{untracked.map((p) => (
+                <li key={p.slug}>
+                  <a href={`/p/${p.slug}`}>{p.business}</a> · {money(p.amount)}{' '}
+                  <button className="linkish" onClick={() => run(async () => {
+                    const row = await addProspect({ business_name: (p.business || 'Business').slice(0, 120), pitch_slug: p.slug, deal_value: parseDealValue(p.amount), status: 'drafted' })
+                    setRows((rs) => [row, ...rs])
+                  })}>Track it</button>
+                </li>
+              ))}</ul>
+            </div>
+          )}
+
+          {rows.length === 0 ? <p>No prospects yet. <a href="/app">Build a pitch</a> or add one above.</p> : (
+            <div className="table-wrap">
+              <table className="tracker">
+                <thead><tr><th>Business</th><th>Status</th><th>Deal value</th><th>Next reminder</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                <tbody>{rows.map((r) => {
+                  const next = nextReminder(r)
+                  return (
+                    <tr key={r.id}>
+                      <td>{r.pitch_slug ? <a href={`/p/${r.pitch_slug}`}>{r.business_name}</a> : r.business_name}{r.contact && <div className="small">{r.contact}</div>}</td>
+                      <td>
+                        <select aria-label={`Status for ${r.business_name}`} value={r.status} onChange={(e) => run(async () => replace(await updateProspect(r.id, { status: e.target.value })))}>
+                          {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
+                        </select>
+                      </td>
+                      <td>
+                        <input aria-label={`Deal value for ${r.business_name}`} inputMode="decimal" defaultValue={r.deal_value ?? ''} key={`${r.id}-${r.deal_value}`}
+                          onBlur={(e) => { if (e.target.value !== String(r.deal_value ?? '')) run(async () => replace(await updateProspect(r.id, { deal_value: parseDealValue(e.target.value) }))) }} />
+                      </td>
+                      <td className="small">{next ? `Day ${next.day} · ${next.at.toLocaleDateString()}` : '—'}</td>
+                      <td><button className="linkish" onClick={() => { if (window.confirm(`Delete ${r.business_name}?`)) run(async () => { await deleteProspect(r.id); setRows((rs) => rs.filter((x) => x.id !== r.id)) }) }}>Delete</button></td>
+                    </tr>
+                  )
+                })}</tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </Shell>
+  )
+}

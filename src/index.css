@@ -222,3 +222,27 @@ a { color: inherit; }
 .actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
 .alert { color: #b42318; }
 .muted { color: var(--muted); }
+
+/* Sprint 3: accounts, tracker, PDF export */
+.app-nav { display: flex; align-items: center; gap: var(--s4); flex-wrap: wrap; }
+.app-nav-links { display: flex; gap: var(--s4); margin-left: auto; align-items: center; }
+.linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--text); text-decoration: underline; cursor: pointer; }
+.auth-form { display: grid; gap: var(--s3); max-width: 440px; }
+.tracker-add { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); align-items: end; }
+.tracker-add h2 { grid-column: 1 / -1; margin: 0; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--s3); margin: 0; }
+.stats div { background: var(--surface); border: var(--bw) solid var(--border); border-radius: var(--radius); padding: var(--s3) var(--s4); }
+.stats dt { font: var(--small); color: var(--muted); }
+.stats dd { margin: 0; font: 800 24px/1.2 var(--font-head); }
+.table-wrap { overflow-x: auto; }
+.tracker { width: 100%; border-collapse: collapse; }
+.tracker th, .tracker td { text-align: left; padding: var(--s2); border-bottom: var(--bw) solid var(--border); vertical-align: middle; }
+.tracker select, .tracker input { font: inherit; padding: 6px 8px; border: var(--bw) solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--text); max-width: 9rem; }
+ul.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--s2); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media print {
+  .no-print, .nav, footer { display: none !important; }
+  body { background: #fff; color: #000; }
+  .app-page { padding: 0; max-width: none; }
+  .card { border-color: #999; break-inside: avoid; }
+}

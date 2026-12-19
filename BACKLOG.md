@@ -13,11 +13,11 @@
 | P1 | Athlete profile + business picker + priced pitch generation (provider adapter) | Sprint 2 | Done (Sprint 2 PR, template provider) |
 | P1 | Shareable pitch page | Sprint 2 | Done (Sprint 2 PR) |
 | P2 | Server-side AI pitch provider (Vercel/Node function, provider via env) | Future | Backlog — needs owner OK for a paid AI account |
-| P2 | Rate limiting / abuse protection on `create_pitch` | Sprint 3 | Planned |
+| P2 | Rate limiting / abuse protection on `create_pitch` | Sprint 3 | Done (Sprint 3 PR) |
 | P1 | Founding-user launch email to `leads` (needs owner OK before sending) | Sprint 2 | Planned |
-| P1 | Auth + first-run admin setup page | Sprint 3 | Planned |
-| P1 | Prospect tracker + day-4/day-10 reminder emails | Sprint 3 | Planned |
-| P2 | PDF export of pitches | Sprint 3 | Planned |
+| P1 | Auth + first-run admin setup page | Sprint 3 | Done (Sprint 3 PR) |
+| P1 | Prospect tracker + day-4/day-10 reminder emails | Sprint 3 | Done (Sprint 3 PR); live sending needs owner OK for an email provider |
+| P2 | PDF export of pitches | Sprint 3 | Done (print-to-PDF) |
 | P1 | Stripe checkout: Athlete Pro $15/mo, Team License $2,500/yr | Sprint 4 | Planned |
 | P2 | Team License roster management | Sprint 4 | Planned |
 | P2 | Docker Compose (app + Postgres) self-host path | Sprint 5 | Planned |

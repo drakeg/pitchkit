@@ -1,12 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { createClient } from '@supabase/supabase-js'
-
-// Public, insert-only credentials (row-level security blocks all reads).
-const supabase = createClient(
-  'https://wakpsomxuapjtrrtbrjf.supabase.co',
-  'sb_publishable_xNh5q59StyMngGiS_IwwuQ_apv-WI3R',
-  { auth: { persistSession: false } },
-)
+import { supabase } from './lib/supabase'
+import { getRef, recordVisit } from './lib/analytics'
 
 const CTA = 'Get my first pitch free'
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
@@ -70,9 +64,11 @@ function Capture({ source, tier = null, center = false, autoFocus = false }) {
     if (hp.current?.value) { setStatus('done'); return } // honeypot: drop silently
     const clean = email.trim().toLowerCase()
     if (!EMAIL_RE.test(clean)) { setStatus('invalid'); return }
+    if (!supabase) { setStatus('error'); return }
     setStatus('sending')
-    const { error } = await supabase.from('leads').insert({ email: clean, source, tier })
-    setStatus(error ? 'error' : 'done')
+    const { error } = await supabase.from('leads').insert({ email: clean, source, tier, ref: getRef() })
+    // 23505 = already on the list (case-insensitive unique email): show the same success.
+    setStatus(error && error.code !== '23505' ? 'error' : 'done')
   }
 
   if (status === 'done') return <Success center={center} />
@@ -245,6 +241,7 @@ function Faq() {
 export default function App() {
   const [modal, setModal] = useState(null)
   useReveal()
+  useEffect(() => { recordVisit() }, [])
   const openModal = (source, tier = null) => setModal({ source, tier })
 
   return (
@@ -402,6 +399,7 @@ export default function App() {
         <div className="wrap small">
           <span>© 2026 PitchKit</span>
           <span>Built for D2, D3, NAIA, and JUCO athletes.</span>
+          <span>Developed by Mad Mallard Solutions · <a href="https://github.com/drakeg/pitchkit/blob/main/LICENSE">MIT License</a></span>
         </div>
       </footer>
 

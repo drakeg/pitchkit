@@ -10,4 +10,6 @@ Prefer Conventional Commits to clarify changes, but manually verify impact befor
 
 ## History
 
+- Unreleased — Sprint 2: free pitch builder at `/app`, shareable pitch pages at `/p/<id>`, `npm test` in CI. Requires migration `20261217203000_create_pitches.sql`.
+- Unreleased — Sprint 1: env-based Supabase config, versioned migrations, case-insensitive unique email, visit→signup funnel, footer attribution. **Deploy note:** set `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` in Vercel before deploying.
 - Unreleased — Sprint 0 landing page live at https://pitchkit-topaz.vercel.app (`0.0.0`).

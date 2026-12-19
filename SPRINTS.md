@@ -15,7 +15,7 @@ Sprints run sequentially; scope and dates adjust to capacity. Each sprint record
 - [x] Signup capture tagged by page `source` and chosen `tier`
 - [x] Deployed to Vercel production: https://pitchkit-topaz.vercel.app
 - [x] End-to-end test signup recorded (`pitchkit-test+20261217@example.com`)
-- [ ] Repository standards docs, CI and license (PR `docs/sprint-0-project-docs`)
+- [x] Repository standards docs, CI and license (PR #2)
 
 **Acceptance:** A visitor can submit an email from every capture point and a row appears in `leads`; reads are blocked for anonymous clients; production build and lint pass.
 
@@ -25,27 +25,34 @@ Sprints run sequentially; scope and dates adjust to capacity. Each sprint record
 
 **Goal:** Bring the landing page up to Mad Mallard standards so anyone can run it against their own backend.
 
-- CI (lint + build) on every PR; README badges verified by `badges.py --mode check`
-- Move Supabase URL/key to `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY`, add `.env.example`
-- Commit the `leads` schema and RLS policy as a versioned SQL migration
-- Case-insensitive unique email (duplicate signup shows success, stores one row)
-- Footer attribution: "Developed by Mad Mallard Solutions · MIT License"
-- Lightweight, privacy-respecting page analytics (visits → signups by `source`)
+- [x] CI (lint + build) on every PR; README badges verified by `badges.py --mode check`
+- [x] Move Supabase URL/key to `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY`, add `.env.example`
+- [x] Commit the `leads` schema and RLS policy as a versioned SQL migration
+- [x] Case-insensitive unique email (duplicate signup shows success, stores one row)
+- [x] Footer attribution: "Developed by Mad Mallard Solutions · MIT License"
+- [x] Lightweight, privacy-respecting page analytics (visits → signups by `source`)
+- [ ] Vercel Production/Preview env vars set before the next `vercel --prod` (owner)
 
 **Acceptance:** Clean checkout + `.env` pointing at a fresh Supabase/Postgres project reproduces the page and signup flow; CI green; no hardcoded project IDs in source.
+
+**Outcome:** Migration `unique_email_and_funnel` applied to the `pitchkit` project and verified with the anon key: insert 201, case-variant duplicate 409/23505 (UI shows success), invalid `ref` rejected, reads of `leads`/`page_visits`/views denied, delete denied; test rows removed. Supabase security advisor: no findings. Lint/build pass.
 
 ## Sprint 2 — MVP pitch generator (Free tier)
 
 **Goal:** An athlete can generate one complete, priced pitch for one local business.
 
-- Athlete profile form: name, school, division, sport, position, season highlights, social reach
-- Business picker: category + name/location (manual entry first)
-- Pitch generation behind a provider adapter (AI provider configurable by env; no hardwired vendor)
-- Pitch output: opener, what the business gets, a dollar ask, deliverables, follow-up plan (day 4 / day 10)
-- Shareable public pitch page with unguessable URL
-- Founding-user email to leads announcing the free pitch
+- [x] Athlete profile form: name, school, division, sport, position, season highlights, social reach (`/app`)
+- [x] Business picker: category + name/location (manual entry first)
+- [x] Pitch generation behind a provider adapter (`src/pitch/generate.js`; built-in `template` provider, `VITE_PITCH_PROVIDER` selects; AI provider = future server-side adapter)
+- [x] Pitch output: opener, what the business gets, a dollar ask, deliverables, follow-up plan (day 4 / day 10)
+- [x] Shareable public pitch page with unguessable URL (`/p/<128-bit hex>`, RPC-only access)
+- [ ] Founding-user email to leads announcing the free pitch (needs owner OK)
+- [ ] Link `/app` from the landing page (owner decision: ends the pre-launch "waitlist" framing)
+- [ ] Browser walk-through on a preview deployment (blocked by Vercel deployment protection login)
 
 **Acceptance:** From a blank profile to a shareable pitch page in under 5 minutes; every pitch contains a specific price and deliverables; generation failures show a clear retry message.
+
+**Outcome (PR):** Unit tests (`npm test`, node:test) cover price/deliverables/follow-up presence, price scaling and caps, and validation errors. Migration `create_pitches` applied; anon RPC tests: create 200, missing price rejected (22023), get by slug 200, unknown slug `null`, direct table read denied. Full path (generate → save → load) ~0.8 s. Preview deploy serves `/`, `/app`, `/p/<slug>` via SPA rewrite.
 
 ## Sprint 3 — Accounts, tracker and reminders (Athlete Pro features)
 

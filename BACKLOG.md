@@ -18,8 +18,12 @@
 | P1 | Auth + first-run admin setup page | Sprint 3 | Done (Sprint 3 PR) |
 | P1 | Prospect tracker + day-4/day-10 reminder emails | Sprint 3 | Done (Sprint 3 PR); live sending needs owner OK for an email provider |
 | P2 | PDF export of pitches | Sprint 3 | Done (print-to-PDF) |
-| P1 | Stripe checkout: Athlete Pro $15/mo, Team License $2,500/yr | Sprint 4 | Planned |
-| P2 | Team License roster management | Sprint 4 | Planned |
+| P1 | Stripe checkout: Athlete Pro $15/mo, Team License $2,500/yr | Sprint 4 | Built (Sprint 4 PR); real test-mode run needs owner's Stripe account |
+| P2 | Team License roster management | Sprint 4 | Done (Sprint 4 PR) |
+| P1 | Plan gating (Free 1 pitch; Pro/Team unlimited + tracker + PDF) | Sprint 4 | Done (Sprint 4 PR); off until billing is enabled |
+| P2 | Run `npm run test:db` in CI (Postgres service) | Sprint 5 | Planned |
+| P2 | Purchase orders / pay-by-invoice for Team License | Future | Backlog |
+| P2 | Roster invites sent by PitchKit (now: copy link or the admin's own email) | Future | Backlog — needs an email provider |
 | P2 | Docker Compose (app + Postgres) self-host path | Sprint 5 | Planned |
 | P2 | Department branding (school name/logo/colors) | Sprint 5 | Planned |
 | P2 | Business discovery near campus (map/search) instead of manual entry | Future | Backlog |

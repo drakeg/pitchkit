@@ -1,14 +1,14 @@
 # PitchKit
 
 <!-- madmallard-badges:start -->
-![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=white) ![React 19.3.1 (locked)](https://img.shields.io/badge/React%2019.3.1%20%28locked%29-149ECA?logo=react&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=white) ![React 19.3.1 (locked)](https://img.shields.io/badge/React%2019.3.1%20%28locked%29-149ECA?logo=react&logoColor=white) ![Vercel](https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white)
 
 [![ci](https://github.com/drakeg/pitchkit/actions/workflows/ci.yml/badge.svg)](https://github.com/drakeg/pitchkit/actions/workflows/ci.yml) [![License](https://img.shields.io/github/license/drakeg/pitchkit)](https://github.com/drakeg/pitchkit/blob/HEAD/LICENSE) [![Issues](https://img.shields.io/github/issues/drakeg/pitchkit)](https://github.com/drakeg/pitchkit/issues) [![Pull requests](https://img.shields.io/github/issues-pr/drakeg/pitchkit)](https://github.com/drakeg/pitchkit/pulls)
 <!-- madmallard-badges:end -->
 
 Local sponsor pitches for small-college athletes. PitchKit helps D2, D3, NAIA and JUCO athletes turn their profile into a clear, priced offer a nearby business can say yes to, then keeps them following up until the deal closes.
 
-**Status:** Sprint 1 — validation landing page collecting founding-user signups, hardened for portability. Live at **https://pitchkit-topaz.vercel.app**. The pitch generator is planned for Sprint 2 (see [SPRINTS.md](SPRINTS.md)).
+**Status:** Sprint 4 — pitch builder, accounts, prospect tracker, and Stripe test-mode billing with Team License rosters (see [SPRINTS.md](SPRINTS.md)). The landing page at **https://pitchkit-topaz.vercel.app** still collects founding-user signups.
 
 ## Plans (as shown on the landing page)
 
@@ -67,6 +67,46 @@ select cron.schedule('pitchkit-reminders', '0 14 * * *', $$
 $$);
 ```
 
+## Billing (Sprint 4)
+
+- `/billing` — current plan, upgrade, and Stripe's customer portal (card, invoices, cancel). Cards are entered on Stripe's pages only; the database stores Stripe ids and subscription state.
+- `/team` — the Team License buyer adds athletes by email and shares each invite link. `/join/<token>` works only for a confirmed account with the invited address. The department sees who joined, not their pitches or deals.
+
+**Billing is off by default and every feature is unlocked**, so self-hosted copies need no Stripe account. Once it is on, the limits below apply. The database enforces them, except the PDF button, which is hidden in the UI (a browser can always print a page):
+
+| | Free | Athlete Pro / Team |
+| --- | --- | --- |
+| Saved, shareable pitches | 1 (account required) | Unlimited |
+| Tracker and reminders | View and delete existing rows | Full |
+| PDF export button | No | Yes |
+
+A failed payment (`past_due`) keeps access while Stripe retries the card. When a plan ends, nothing is deleted. Buying a Team License stops the buyer's own Athlete Pro plan from renewing.
+
+### Turn billing on (test mode)
+
+1. Create the products, prices, portal settings and webhook in your Stripe **test** account. Secrets go to a gitignored file, not the terminal:
+   ```bash
+   STRIPE_SECRET_KEY=sk_test_... SUPABASE_URL=https://<project-ref>.supabase.co npm run stripe:setup
+   ```
+2. Apply the migration, then set the secrets and deploy (both functions check their caller themselves):
+   ```bash
+   supabase secrets set --env-file supabase/functions/.env.stripe
+   supabase functions deploy billing --no-verify-jwt
+   supabase functions deploy stripe-webhook --no-verify-jwt
+   ```
+3. In the SQL editor: `update private.app_settings set billing_enabled = true;` (set it back to `false` to unlock everything again).
+4. Buy with card `4242 4242 4242 4242` at `/billing`.
+
+| Function secret | Required | Purpose |
+| --- | --- | --- |
+| `STRIPE_SECRET_KEY` | yes | Test key. A live key is refused unless `STRIPE_ALLOW_LIVE=true` |
+| `STRIPE_WEBHOOK_SECRET` | yes | Webhook signature check |
+| `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM` | yes | Price ids |
+| `SITE_URL` | no | Where Stripe sends people back; defaults to production |
+| `STRIPE_FOUNDING_COUPON` | no | Coupon id applied to Athlete Pro for confirmed emails in `leads`. Set `private.app_settings.founding_cutoff` to stop later signups from qualifying |
+
+Keep **Confirm email** on in Supabase Auth: invites and founding pricing rely on confirmed addresses. In Supabase Auth → URL Configuration, allow `https://<your-site>/**` so sign-in links can return to `/join/...`. Before going live, clear test data: `delete from public.subscriptions; delete from public.billing_customers;`.
+
 ## Setup
 
 Prerequisites: Node.js 20.19+ (22 recommended) and npm.
@@ -109,7 +149,7 @@ vercel --prod
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `npm ci`, `npm run lint`, `npm test` and `npm run build` on pushes to `main` and on PRs.
 
-`npm run test:db` applies every migration to a throwaway local Postgres (15+; set `PGHOST`/`PGPORT`, user `postgres`) with a small Supabase stub, then tests first-run setup (wrong token, repeat, 12-way concurrent claim, upgrade re-run), tracker RLS, day-4/day-10 reminder scheduling and `create_pitch` rate limits. Signup is verified manually by submitting a `pitchkit-test+<date>@example.com` address and checking the `leads` table.
+`npm run test:db` applies every migration to a throwaway local Postgres (15+; set `PGHOST`/`PGPORT`, user `postgres`) with a small Supabase stub, then tests first-run setup (wrong token, repeat, 12-way concurrent claim, upgrade re-run), tracker RLS, day-4/day-10 reminder scheduling, `create_pitch` rate limits, plan gating, and the purchase, upgrade, cancel and roster invite flows (needs `npm ci`; Stripe is simulated in memory). Signup is verified manually by submitting a `pitchkit-test+<date>@example.com` address and checking the `leads` table.
 
 ## Project docs
 

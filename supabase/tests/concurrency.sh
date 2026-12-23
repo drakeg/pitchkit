@@ -27,3 +27,21 @@ wait
 WINS=$(grep -c WON "$OUT"); ADMINS=$($P -c 'select count(*) from public.admins'); TOKENS=$($P -c 'select count(*) from private.bootstrap_token')
 echo "concurrency: wins=$WINS admins=$ADMINS tokens_left=$TOKENS"
 [ "$WINS" = 1 ] && [ "$ADMINS" = 1 ] && [ "$TOKENS" = 0 ] || { echo "concurrency test FAILED"; exit 1; }
+
+# Parallel saves on the Free plan: exactly one pitch gets through.
+$P -c "update private.app_settings set billing_enabled = true"
+save() {
+  $P >/dev/null 2>&1 <<SQL
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0001-000000000005', false);
+set role authenticated;
+begin;
+select public.create_pitch('{}', '{"name":"Biz"}', '{"ask":{"amount":100},"deliverables":["post"]}');
+select pg_sleep(0.3);
+commit;
+SQL
+}
+for _ in $(seq 1 8); do save & done
+wait
+SAVED=$($P -c "select count(*) from public.pitches where user_id = '00000000-0000-0000-0001-000000000005'")
+echo "concurrency: free pitches saved=$SAVED"
+[ "$SAVED" = 1 ] || { echo "free plan concurrency test FAILED"; exit 1; }

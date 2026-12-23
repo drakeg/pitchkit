@@ -25,7 +25,7 @@ export default function PitchView({ slug }) {
       {state.status === 'ok' && (
         <>
           <PitchBody pitch={state.data.pitch} />
-          <div className="actions no-print"><CopyButton text={pitchAsText(state.data.pitch)} /><PdfButton /></div>
+          <div className="actions no-print"><CopyButton text={pitchAsText(state.data.pitch)} />{state.data.pdf !== false && <PdfButton />}</div>
           <p className="small muted">Made with PitchKit · local sponsor pitches for small-college athletes</p>
         </>
       )}

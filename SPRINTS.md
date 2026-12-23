@@ -75,12 +75,19 @@ Sprints run sequentially; scope and dates adjust to capacity. Each sprint record
 
 **Goal:** First paying customer.
 
-- Stripe checkout and customer portal for Athlete Pro ($15/mo); founding-user pricing honored for leads
-- Team License ($2,500/yr): department admin, roster invite, per-athlete accounts under one license
-- Plan gating (Free: 1 pitch; Pro/Team: unlimited + tracker + PDF)
-- Invoice/receipt emails; cancel anytime
+- [x] Stripe Checkout and customer portal for Athlete Pro ($15/mo) and Team License ($2,500/yr); live keys refused unless opted in (`/billing`, `billing` + `stripe-webhook` edge functions)
+- [x] Founding-user pricing for leads: applied automatically when `STRIPE_FOUNDING_COUPON` is set
+- [x] Team License: department admin, bulk roster invite, per-athlete accounts under one license (`/team`, `/join/<token>`)
+- [x] Plan gating (Free: 1 saved pitch; Pro/Team: unlimited + tracker + reminders + PDF), off until the operator enables billing
+- [x] Cancel anytime (portal, end of period)
+- [ ] Stripe test account, `npm run stripe:setup`, deploy migration + functions, enable billing (owner)
+- [ ] Test-card purchase, cancel and roster invite against real Stripe test mode (after the step above)
+- [ ] Founding-user discount amount (owner decision; create the coupon in Stripe)
+- [ ] Receipt/invoice emails: turn on in Stripe → Settings → Customer emails (owner; Stripe sends none in test mode)
 
 **Acceptance:** Test-mode purchase, upgrade, cancel and roster invite flows pass end to end; no card data touches PitchKit servers.
+
+**Outcome (PR):** Purchase, Pro → Team upgrade, cancel, license lapse/renewal and roster invites pass end to end through the real handlers and database functions on local Postgres 16 with an in-memory Stripe (`npm run test:db`). Request shapes accepted by Stripe's `stripe-mock`; webhook signatures verified with the Stripe SDK; both functions type-check and run under Deno. Not yet run against a real Stripe account or the hosted Supabase project, so acceptance stays open until the owner steps are done.
 
 ## Sprint 5 — Self-hosting and operations
 

@@ -51,7 +51,7 @@ export default function Team() {
       {team === undefined && !msg && <p role="status">Loading…</p>}
       {team === null && !canCreate && <p>You don't manage a team. <a href="/billing">See the Team License</a></p>}
       {team === null && canCreate && (
-        <form className="card stack" onSubmit={(e) => { e.preventDefault(); run(async () => { await createTeam(newName); brandChanged(); return 'Department created.' }) }}>
+        <form className="card stack" onSubmit={(e) => { e.preventDefault(); run(async () => { await createTeam(newName); window.location.reload() /* the nav gains a Team link */ }) }}>
           <p>Create your department to invite athletes and put your school's name, logo and colors on their pitches.</p>
           <label className="field"><span>Department name</span><input required maxLength={120} value={newName} onChange={(e) => setNewName(e.target.value)} /></label>
           <button className="btn btn-primary" disabled={busy}>Create department</button>

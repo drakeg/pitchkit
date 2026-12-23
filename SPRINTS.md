@@ -93,8 +93,12 @@ Sprints run sequentially; scope and dates adjust to capacity. Each sprint record
 
 **Goal:** Independent operators can run PitchKit without Vercel or Supabase.
 
-- Docker Compose (app + Postgres) with documented env reference
-- Backup/restore and upgrade docs; health endpoint
-- Customer branding settings for Team License departments (school name, logo, colors)
+- [x] Docker Compose (app, Postgres, and the open-source auth and API services the app needs) with a settings reference (`compose.yaml`, SELF_HOSTING.md)
+- [x] Backup, restore and upgrade scripts and docs (`selfhost/`); `/healthz` on self-hosted and Vercel deployments
+- [x] Branding for Team License departments: school name, logo, two colors, on the app, invites, shared pitches and PDFs
+- [x] `npm run test:db` in CI (Postgres 15 and 17) and a full self-host smoke test in CI
+- [ ] Apply migration `20261223010000_branding_health.sql` to the hosted Supabase project and redeploy (owner, after the Sprint 4 steps)
 
 **Acceptance:** Fresh `docker compose up` on a LAN host reaches a working first-run setup and pitch flow.
+
+**Outcome (PR):** In CI, `npm run test:selfhost` starts from a clean checkout and passes: install, first-run admin setup, anonymous and branded pitches, closed tables, email confirmation, backup, rejected bad backup, restore, container recreation and database outage. Branding UI checked in a browser against a mocked API. Not yet run: the hosted Supabase project, the Vercel `/healthz` function against a live database, and a physical LAN host. Self-hosted reminders and billing are not included (BACKLOG.md).

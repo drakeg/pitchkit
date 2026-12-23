@@ -9,7 +9,7 @@ export COMPOSE_PROJECT_NAME=pitchkit-smoke
 PORT=${SMOKE_PORT:-18080}; URL=http://localhost:$PORT; WORK=$(mktemp -d)
 cleanup() {
   S=$?
-  [ $S = 0 ] || docker compose logs --no-color --tail 60 || true
+  [ $S = 0 ] || { docker compose ps -a; docker inspect --format '{{.Name}} {{if .State.Health}}{{(index .State.Health.Log 0).Output}}{{end}}' $(docker compose ps -aq); docker compose logs --no-color --tail 25; } || true
   docker rm -f pitchkit-smoke-mail >/dev/null 2>&1 || true
   docker compose down -v --remove-orphans >/dev/null 2>&1 || true
   rm -rf .env "$WORK"
@@ -96,6 +96,14 @@ for _ in $(seq 20); do
 done
 [ -n "${LINK:-}" ] || fail "no confirmation link at $URL in the email"
 curl -s -o /dev/null -w '%{redirect_url}' "$LINK" | grep -q "^$URL.*access_token=" || fail "confirmation link"
+
+step "operator password reset (SELF_HOSTING.md)"
+psql_ -d pitchkit <<'SQL'
+\set email Admin@smoke.test
+\set pw new-password-3
+update auth.users set encrypted_password = extensions.crypt(:'pw', extensions.gen_salt('bf', 10)) where email = lower(:'email');
+SQL
+[ "$(auth 'token?grant_type=password' '{"email":"admin@smoke.test","password":"new-password-3"}' | jq -r '.access_token // "none"')" != none ] || fail "sign in after reset"
 
 step "recreate containers, data stays"
 docker compose down

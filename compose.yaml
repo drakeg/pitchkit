@@ -105,6 +105,7 @@ services:
       PGRST_JWT_SECRET: ${JWT_SECRET}
       PGRST_OPENAPI_MODE: disabled
       PGRST_ADMIN_SERVER_PORT: 3001
+      PGRST_ADMIN_SERVER_HOST: localhost # `--ready` below can't use the wildcard default
     healthcheck:
       test: ["CMD", "postgrest", "--ready"]
       interval: 3s

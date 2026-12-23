@@ -6,11 +6,16 @@ const PitchView = lazy(() => import('./pitch/PitchView.jsx'))
 const Login = lazy(() => import('./auth/Login.jsx'))
 const Setup = lazy(() => import('./auth/Setup.jsx'))
 const Tracker = lazy(() => import('./tracker/Tracker.jsx'))
+const Billing = lazy(() => import('./billing/Billing.jsx'))
+const Team = lazy(() => import('./team/Team.jsx'))
+const Join = lazy(() => import('./team/Join.jsx'))
 
 export default function Routes({ path }) {
   const slug = path.match(/^\/p\/([a-f0-9]{32})\/?$/)?.[1]
   if (slug) return <PitchView slug={slug} />
-  const page = { '/app': Generator, '/login': Login, '/setup': Setup, '/tracker': Tracker }[path.replace(/\/$/, '')]
+  const invite = path.match(/^\/join\/([a-f0-9]{32})\/?$/)?.[1]
+  if (invite) return <Join token={invite} />
+  const page = { '/app': Generator, '/login': Login, '/setup': Setup, '/tracker': Tracker, '/billing': Billing, '/team': Team }[path.replace(/\/$/, '')]
   if (page) { const Page = page; return <Page /> }
   return <App />
 }

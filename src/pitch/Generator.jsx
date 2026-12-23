@@ -6,6 +6,15 @@ import PdfButton from './PdfButton'
 import Shell from '../auth/Shell'
 import { useSession } from '../auth/session'
 import { addProspect } from '../tracker/store'
+import { isPro, saveGate } from '../billing/model'
+import { usePlan } from '../billing/store'
+import Upgrade from '../billing/Upgrade'
+
+// Keeps the form through sign-up, which can finish in another tab via an email link.
+const DRAFT = 'pk_draft'
+function readDraft() {
+  try { return JSON.parse(localStorage.getItem(DRAFT)) ?? {} } catch { return {} }
+}
 
 const blankProfile = { name: '', school: '', division: '', sport: '', position: '', highlights: '', followers: '' }
 const blankBusiness = { name: '', category: '', location: '', contact: '' }
@@ -15,13 +24,15 @@ function Field({ label, children }) {
 }
 
 export default function Generator() {
-  const [profile, setProfile] = useState(blankProfile)
-  const [business, setBusiness] = useState(blankBusiness)
+  const [profile, setProfile] = useState(() => ({ ...blankProfile, ...readDraft().profile }))
+  const [business, setBusiness] = useState(() => ({ ...blankBusiness, ...readDraft().business }))
   const [pitch, setPitch] = useState(null)
   const [status, setStatus] = useState({ s: 'idle' })
   const [link, setLink] = useState('')
   const [tracked, setTracked] = useState(false)
   const session = useSession()
+  const [plan, refreshPlan] = usePlan(session)
+  const gate = saveGate(plan, !!session)
   const p = (k) => ({ value: profile[k], onChange: (e) => setProfile({ ...profile, [k]: e.target.value }) })
   const b = (k) => ({ value: business[k], onChange: (e) => setBusiness({ ...business, [k]: e.target.value }) })
 
@@ -41,7 +52,9 @@ export default function Generator() {
     try {
       const slug = await savePitch(profile, business, pitch)
       setLink(`${window.location.origin}/p/${slug}`)
-      if (session) {
+      try { localStorage.removeItem(DRAFT) } catch { /* storage blocked */ }
+      if (session) refreshPlan().catch(() => {})
+      if (session && isPro(plan)) {
         // The link is already saved; a tracker hiccup shouldn't fail the share.
         try {
           await addProspect({ business_name: business.name.trim().slice(0, 120), pitch_slug: slug, deal_value: Number(pitch.ask?.amount) || null, status: 'drafted' })
@@ -50,8 +63,13 @@ export default function Generator() {
       }
       setStatus({ s: 'idle' })
     } catch (err) {
-      setStatus({ s: 'error', msg: err.message, retry: share })
+      if (err.code === 'P0402') refreshPlan().catch(() => {})
+      setStatus({ s: 'error', msg: err.message, retry: /^P04/.test(err.code ?? '') ? undefined : share })
     }
+  }
+
+  function saveDraft() {
+    try { localStorage.setItem(DRAFT, JSON.stringify({ profile, business })) } catch { /* storage blocked */ }
   }
 
   return (
@@ -96,11 +114,13 @@ export default function Generator() {
           </div>
           <div className="actions no-print">
             <CopyButton text={pitchAsText(pitch)} />
-            <PdfButton />
-            <button className="btn btn-primary" onClick={share} disabled={status.s === 'saving'}>{status.s === 'saving' ? 'Saving…' : 'Get a shareable link'}</button>
+            <PdfButton locked={!isPro(plan)} />
+            {gate === 'ok' && <button className="btn btn-primary" onClick={share} disabled={status.s === 'saving'}>{status.s === 'saving' ? 'Saving…' : 'Get a shareable link'}</button>}
+            {gate === 'signin' && <a className="btn btn-primary" href="/login?next=/app" onClick={saveDraft}>Create a free account to share</a>}
           </div>
+          {gate === 'upgrade' && !link && <Upgrade>You've used your free pitch. Athlete Pro gives you unlimited pitches, the prospect tracker and PDF export.</Upgrade>}
           {tracked && <p role="status" className="no-print">Added to your <a href="/tracker">tracker</a>. Mark it Sent once you've pitched them.</p>}
-          {link && !session && session !== undefined && <p className="small no-print"><a href="/login?next=/tracker">Create a free account</a> to track this pitch and get follow-up reminders.</p>}
+          {link && session === null && <p className="small no-print"><a href="/login?next=/tracker">Create a free account</a> to track this pitch and get follow-up reminders.</p>}
           {link && <p role="status" className="no-print">Share this link with the business: <a href={link}>{link}</a> <CopyButton text={link} label="Copy link" /></p>}
         </section>
       )}

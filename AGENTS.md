@@ -2,13 +2,14 @@
 
 ## Project context (read first)
 
-- **What:** PitchKit generates priced local-sponsor pitches for D2/D3/NAIA/JUCO athletes. Current state: Sprint 3 — pitch builder, accounts, tracker and reminders (see SPRINTS.md).
-- **Stack:** Vite 8 + React 19, `@supabase/supabase-js`, oxlint. Supabase Auth + RLS/RPCs from the browser; one edge function (`send-reminders`).
+- **What:** PitchKit generates priced local-sponsor pitches for D2/D3/NAIA/JUCO athletes. Current state: Sprint 4 — pitch builder, accounts, tracker, reminders, Stripe billing and Team License rosters (see SPRINTS.md).
+- **Stack:** Vite 8 + React 19, `@supabase/supabase-js`, oxlint. Supabase Auth + RLS/RPCs from the browser; edge functions `send-reminders`, `billing`, `stripe-webhook`. Billing logic lives in `supabase/functions/_shared/billing.js` (plain JS, unit-tested).
 - **Production:** https://pitchkit-topaz.vercel.app, deployed from the owner's machine with `vercel --prod` (Vercel project `pitchkit`). Do not change Vercel project settings or domains without the owner.
 - **Data:** Supabase project `pitchkit` (ref `wakpsomxuapjtrrtbrjf`), table `leads` (`email`, `source`, `tier`, `created_at`). RLS is insert-only for the anon role — never add a policy that lets the browser read, update or delete leads. The publishable key (env `VITE_SUPABASE_PUBLISHABLE_KEY`, see `.env.example`) is public by design; service-role keys must never enter the repo or the client bundle.
 - **Lead data is real customer contact info.** Don't export, print or email lead lists in logs or PRs. Report counts, not addresses. Exclude test rows (`pitchkit-test+*@example.com`).
 - **Sending email to leads, outreach to schools, or creating paid services/accounts** (Stripe, email provider, AI provider) needs owner approval; keep building other ready items meanwhile.
-- **Schema:** every database change is a new file in `supabase/migrations/` (timestamped, applied in order); never edit an applied migration. `page_visits` is insert-only like `leads`; `prospects` is owner-only; `admins`, `private.*` are closed to browser roles; reporting views `signup_funnel` / `signups_by_source` are owner-only.
+- **Schema:** every database change is a new file in `supabase/migrations/` (timestamped, applied in order); never edit an applied migration. `page_visits` is insert-only like `leads`; `prospects` is owner-only; `admins`, `subscriptions`, `billing_customers`, `teams`, `team_members`, `private.*` are closed to browser roles; reporting views `signup_funnel` / `signups_by_source` are owner-only.
+- **Billing:** the database enforces every plan limit; UI gates are only hints. Only the webhook changes subscription state (`sync_subscription`). Stripe test mode only: never use or commit a live key without the owner. New public functions must be revoked from `public, anon, authenticated` before granting, because Supabase grants anon directly.
 - **Commands:** `npm ci` · `npm run dev` · `npm run lint` · `npm run build` · `npm run preview` · `npm test` · `npm run test:db` (local Postgres).
 - **Standards:** follows [madmallard-repository-standards](https://github.com/drakeg/madmallard-repository-standards) and DEPLOYMENT_PORTABILITY.md in this repo. Project rules here win where they conflict.
 

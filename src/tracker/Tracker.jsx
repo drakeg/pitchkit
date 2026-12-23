@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import Shell from '../auth/Shell'
 import { useSession } from '../auth/session'
+import { isPro } from '../billing/model'
+import { usePlan } from '../billing/store'
+import Upgrade from '../billing/Upgrade'
 import { STATUSES, STATUS_LABELS, money, nextReminder, parseDealValue, summarize } from './model'
 import { addProspect, deleteProspect, listMyPitches, listProspects, updateProspect } from './store'
 
@@ -8,6 +11,8 @@ const blank = { business_name: '', contact: '', deal_value: '', status: 'drafted
 
 export default function Tracker() {
   const session = useSession()
+  const [plan] = usePlan(session)
+  const canEdit = isPro(plan)
   const [rows, setRows] = useState(null)
   const [pitches, setPitches] = useState([])
   const [form, setForm] = useState(blank)
@@ -55,7 +60,9 @@ export default function Tracker() {
             <div><dt>Won value</dt><dd>{money(sum.wonValue)}</dd></div>
           </dl>
 
-          <form className="card tracker-add" onSubmit={add}>
+          {!canEdit && <Upgrade>The prospect tracker and follow-up reminders are part of Athlete Pro.{rows.length > 0 && ' Your prospects are saved. You can view or delete them, but not edit them.'}</Upgrade>}
+
+          {canEdit && <form className="card tracker-add" onSubmit={add}>
             <h2 className="h3">Add a prospect</h2>
             <label className="field"><span>Business</span><input required maxLength={120} value={form.business_name} onChange={(e) => setForm({ ...form, business_name: e.target.value })} /></label>
             <label className="field"><span>Contact (optional)</span><input maxLength={200} value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} /></label>
@@ -64,7 +71,7 @@ export default function Tracker() {
               <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>{STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}</select>
             </label>
             <button className="btn btn-primary">Add</button>
-          </form>
+          </form>}
 
           {untracked.length > 0 && (
             <div className="card">
@@ -72,16 +79,16 @@ export default function Tracker() {
               <ul className="plain">{untracked.map((p) => (
                 <li key={p.slug}>
                   <a href={`/p/${p.slug}`}>{p.business}</a> · {money(p.amount)}{' '}
-                  <button className="linkish" onClick={() => run(async () => {
+                  {canEdit && <button className="linkish" onClick={() => run(async () => {
                     const row = await addProspect({ business_name: (p.business || 'Business').slice(0, 120), pitch_slug: p.slug, deal_value: parseDealValue(p.amount), status: 'drafted' })
                     setRows((rs) => [row, ...rs])
-                  })}>Track it</button>
+                  })}>Track it</button>}
                 </li>
               ))}</ul>
             </div>
           )}
 
-          {rows.length === 0 ? <p>No prospects yet. <a href="/app">Build a pitch</a> or add one above.</p> : (
+          {rows.length === 0 ? canEdit && <p>No prospects yet. <a href="/app">Build a pitch</a> or add one above.</p> : (
             <div className="table-wrap">
               <table className="tracker">
                 <thead><tr><th>Business</th><th>Status</th><th>Deal value</th><th>Next reminder</th><th><span className="sr-only">Actions</span></th></tr></thead>
@@ -91,15 +98,15 @@ export default function Tracker() {
                     <tr key={r.id}>
                       <td>{r.pitch_slug ? <a href={`/p/${r.pitch_slug}`}>{r.business_name}</a> : r.business_name}{r.contact && <div className="small">{r.contact}</div>}</td>
                       <td>
-                        <select aria-label={`Status for ${r.business_name}`} value={r.status} onChange={(e) => run(async () => replace(await updateProspect(r.id, { status: e.target.value })))}>
+                        <select disabled={!canEdit} aria-label={`Status for ${r.business_name}`} value={r.status} onChange={(e) => run(async () => replace(await updateProspect(r.id, { status: e.target.value })))}>
                           {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
                         </select>
                       </td>
                       <td>
-                        <input aria-label={`Deal value for ${r.business_name}`} inputMode="decimal" defaultValue={r.deal_value ?? ''} key={`${r.id}-${r.deal_value}`}
+                        <input disabled={!canEdit} aria-label={`Deal value for ${r.business_name}`} inputMode="decimal" defaultValue={r.deal_value ?? ''} key={`${r.id}-${r.deal_value}`}
                           onBlur={(e) => { if (e.target.value !== String(r.deal_value ?? '')) run(async () => replace(await updateProspect(r.id, { deal_value: parseDealValue(e.target.value) }))) }} />
                       </td>
-                      <td className="small">{next ? `Day ${next.day} · ${next.at.toLocaleDateString()}` : '—'}</td>
+                      <td className="small">{next && canEdit ? `Day ${next.day} · ${next.at.toLocaleDateString()}` : '—'}</td>
                       <td><button className="linkish" onClick={() => { if (window.confirm(`Delete ${r.business_name}?`)) run(async () => { await deleteProspect(r.id); setRows((rs) => rs.filter((x) => x.id !== r.id)) }) }}>Delete</button></td>
                     </tr>
                   )

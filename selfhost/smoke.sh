@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# End-to-end check of the Compose stack from an empty checkout: install, first-run
+# setup, pitches, branding, email links, backup/restore, restart and outage.
+# Needs Docker, curl, jq. Refuses to run where a .env (a real install) exists.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ ! -e .env ] || { echo "Found .env: this looks like a real install. Run the smoke test in a separate clone." >&2; exit 1; }
+export COMPOSE_PROJECT_NAME=pitchkit-smoke
+PORT=${SMOKE_PORT:-18080}; URL=http://localhost:$PORT; WORK=$(mktemp -d)
+cleanup() {
+  S=$?
+  [ $S = 0 ] || docker compose logs --no-color --tail 60 || true
+  docker rm -f pitchkit-smoke-mail >/dev/null 2>&1 || true
+  docker compose down -v --remove-orphans >/dev/null 2>&1 || true
+  rm -rf .env "$WORK"
+  exit $S
+}
+trap cleanup EXIT
+step() { echo "== $*"; }
+fail() { echo "FAILED: $*" >&2; exit 1; }
+eq() { [ "$1" = "$2" ] || fail "$3: expected '$2', got '$1'"; }
+status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+wait_healthy() { for _ in $(seq 60); do [ "$(status $URL/healthz)" = 200 ] && return; sleep 1; done; fail "not healthy"; }
+# rpc <name> <json> [access token]
+rpc() { curl -s "$URL/rest/v1/rpc/$1" -H 'apikey: self-hosted' -H "Authorization: Bearer ${3:-self-hosted}" -H 'Content-Type: application/json' -d "$2"; }
+auth() { curl -s "$URL/auth/v1/$1" -H 'apikey: self-hosted' -H 'Content-Type: application/json' -d "$2"; }
+psql_() { docker compose exec -T db psql -v ON_ERROR_STOP=1 -qXtA -U postgres "$@"; }
+PITCH='{"p_profile":{},"p_business":{"name":"Biz"},"p_pitch":{"ask":{"amount":100},"deliverables":["post"]}}'
+
+step "fresh install"
+./selfhost/init.sh "$URL"
+sed -i.bak "s/^HTTP_PORT=.*/HTTP_PORT=$PORT/" .env && rm .env.bak
+! ./selfhost/init.sh "$URL" 2>/dev/null || fail "init.sh overwrote .env"
+docker compose up -d --build
+wait_healthy
+eq "$(curl -s $URL/healthz)" '{"status": "ok", "database": "ok"}' "health body"
+eq "$(status $URL/livez)" 200 "liveness"
+eq "$(status $URL/setup)" 200 "SPA route"
+eq "$(status $URL/assets/nope.js)" 404 "missing asset"
+curl -s $URL/config.js | grep -q 'selfHosted: true, email: false' || fail "config.js"
+curl -sI $URL/ | grep -qi '^content-security-policy:' || fail "security headers"
+
+step "first-run setup"
+eq "$(rpc setup_status '{}' | jq .needs_setup)" true "needs setup"
+ADMIN=$(auth signup '{"email":"admin@smoke.test","password":"correct-horse-1"}' | jq -r .access_token)
+[ "$ADMIN" != null ] || fail "sign up"
+eq "$(rpc claim_admin '{"p_token":"wrong"}' "$ADMIN" | jq -r .code)" 42501 "wrong token"
+SETUP=$(./selfhost/setup-token.sh)
+eq "$(rpc claim_admin "{\"p_token\":\"$SETUP\"}" "$ADMIN")" true "claim"
+eq "$(rpc setup_status '{}' | jq .needs_setup)" false "setup closed"
+eq "$(rpc claim_admin "{\"p_token\":\"$SETUP\"}" "$ADMIN" | jq -r .code)" 42501 "second claim"
+! ./selfhost/setup-token.sh 2>/dev/null || fail "token still available"
+
+step "pitches and branding"
+ANON=$(rpc create_pitch "$PITCH" | jq -r .)
+eq "$(rpc get_pitch "{\"p_slug\":\"$ANON\"}" | jq -r .pitch.ask.amount)" 100 "anonymous pitch"
+rpc create_team '{"p_name":"State"}' "$ADMIN" >/dev/null
+rpc set_team_branding '{"p_school_name":"State Athletics","p_logo":null,"p_primary":"#aa0000","p_secondary":null}' "$ADMIN" >/dev/null
+SLUG=$(rpc create_pitch "$PITCH" "$ADMIN" | jq -r .)
+brand() { rpc get_pitch "{\"p_slug\":\"$SLUG\"}" | jq -r .brand.name; }
+eq "$(brand)" "State Athletics" "branded pitch"
+
+step "closed doors"
+for t in leads pitches teams subscriptions; do
+  eq "$(status "$URL/rest/v1/$t" -H 'apikey: self-hosted' -H 'Authorization: Bearer self-hosted')" 401 "anonymous read of $t"
+done
+eq "$(status "$URL/auth/v1/admin/users")" 404 "auth admin API"
+KEYS=$(psql_ -d pitchkit -c "select count(*) from private.rate_limits where bucket like 'ip:%'")
+rpc create_pitch "$PITCH" >/dev/null
+curl -s "$URL/rest/v1/rpc/create_pitch" -H 'X-Forwarded-For: 203.0.113.9' -H 'Content-Type: application/json' -d "$PITCH" >/dev/null
+eq "$(psql_ -d pitchkit -c "select count(*) from private.rate_limits where bucket like 'ip:%'")" "$KEYS" "forged X-Forwarded-For must not get a new rate limit"
+
+step "backup and restore"
+DUMP=$(./selfhost/backup.sh "$WORK")
+rpc set_team_branding '{"p_school_name":"Changed","p_logo":null,"p_primary":null,"p_secondary":null}' "$ADMIN" >/dev/null
+psql_ -d pitchkit -c 'delete from auth.users'
+eq "$(brand)" null "data is gone"
+echo junk > "$WORK/bad.dump"
+! ./selfhost/restore.sh "$WORK/bad.dump" --yes 2>/dev/null || fail "accepted a bad backup"
+eq "$(status $URL/healthz)" 200 "bad backup must not take the app down"
+./selfhost/restore.sh "$DUMP" --yes
+wait_healthy
+eq "$(brand)" "State Athletics" "restored branding"
+ADMIN=$(auth 'token?grant_type=password' '{"email":"admin@smoke.test","password":"correct-horse-1"}' | jq -r .access_token)
+eq "$(rpc is_admin '{}' "$ADMIN")" true "restored admin can sign in"
+
+step "email confirmation"
+docker run -d --name pitchkit-smoke-mail --network ${COMPOSE_PROJECT_NAME}_default --network-alias mail axllent/mailpit:v1.27 >/dev/null
+sed -i.bak -e 's/^SMTP_HOST=.*/SMTP_HOST=mail/' -e 's/^SMTP_PORT=.*/SMTP_PORT=1025/' -e 's/^SMTP_FROM=.*/SMTP_FROM=app@smoke.test/' -e 's/^EMAIL_AUTOCONFIRM=.*/EMAIL_AUTOCONFIRM=false/' .env && rm .env.bak
+docker compose up -d
+wait_healthy
+curl -s $URL/config.js | grep -q 'email: true' || fail "config.js after enabling email"
+eq "$(auth signup '{"email":"amy@smoke.test","password":"correct-horse-2"}' | jq -r '.access_token // "none"')" none "no session before confirming"
+for _ in $(seq 20); do
+  LINK=$(docker compose exec -T web wget -qO- http://mail:8025/view/latest.txt 2>/dev/null | grep -Eo "$URL/auth/v1/verify[^ )]+" | head -1) && [ -n "$LINK" ] && break; sleep 1
+done
+[ -n "${LINK:-}" ] || fail "no confirmation link at $URL in the email"
+curl -s -o /dev/null -w '%{redirect_url}' "$LINK" | grep -q "^$URL.*access_token=" || fail "confirmation link"
+
+step "recreate containers, data stays"
+docker compose down
+docker compose up -d
+wait_healthy
+eq "$(brand)" "State Athletics" "data after down/up"
+
+step "database outage"
+docker compose stop db
+eq "$(status $URL/healthz)" 503 "health without a database"
+eq "$(status $URL/livez)" 200 "liveness without a database"
+docker compose start db
+wait_healthy
+echo "SELF-HOST SMOKE TEST PASSED"

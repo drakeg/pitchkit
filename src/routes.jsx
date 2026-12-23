@@ -1,5 +1,6 @@
 import { lazy } from 'react'
 import App from './App.jsx'
+import { selfHosted } from './lib/config'
 
 const Generator = lazy(() => import('./pitch/Generator.jsx'))
 const PitchView = lazy(() => import('./pitch/PitchView.jsx'))
@@ -17,5 +18,6 @@ export default function Routes({ path }) {
   if (invite) return <Join token={invite} />
   const page = { '/app': Generator, '/login': Login, '/setup': Setup, '/tracker': Tracker, '/billing': Billing, '/team': Team }[path.replace(/\/$/, '')]
   if (page) { const Page = page; return <Page /> }
-  return <App />
+  // The landing page sells the hosted plans; a self-hosted copy opens on the builder.
+  return selfHosted ? <Generator /> : <App />
 }

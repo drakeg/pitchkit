@@ -4,6 +4,7 @@ import { useSession } from '../auth/session'
 import { isPro } from '../billing/model'
 import { usePlan } from '../billing/store'
 import Upgrade from '../billing/Upgrade'
+import { emailReminders } from '../lib/config'
 import { STATUSES, STATUS_LABELS, money, nextReminder, parseDealValue, summarize } from './model'
 import { addProspect, deleteProspect, listMyPitches, listProspects, updateProspect } from './store'
 
@@ -48,7 +49,7 @@ export default function Tracker() {
   return (
     <Shell>
       <h1>Prospect tracker</h1>
-      <p className="lede">Mark a pitch <strong>Sent</strong> and we'll email you a follow-up reminder on day 4 and day 10.</p>
+      <p className="lede">Mark a pitch <strong>Sent</strong> {emailReminders ? "and we'll email you a follow-up reminder on day 4 and day 10." : 'to see when to follow up: day 4 and day 10.'}</p>
       {err && <p role="alert" className="alert">{err} <button className="btn btn-secondary" onClick={() => { setErr(''); load() }}>Retry</button></p>}
       {rows === null && !err && <p role="status">Loading…</p>}
       {rows && (
@@ -91,7 +92,7 @@ export default function Tracker() {
           {rows.length === 0 ? canEdit && <p>No prospects yet. <a href="/app">Build a pitch</a> or add one above.</p> : (
             <div className="table-wrap">
               <table className="tracker">
-                <thead><tr><th>Business</th><th>Status</th><th>Deal value</th><th>Next reminder</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                <thead><tr><th>Business</th><th>Status</th><th>Deal value</th><th>{emailReminders ? 'Next reminder' : 'Follow up'}</th><th><span className="sr-only">Actions</span></th></tr></thead>
                 <tbody>{rows.map((r) => {
                   const next = nextReminder(r)
                   return (

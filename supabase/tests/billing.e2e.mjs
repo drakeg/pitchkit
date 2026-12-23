@@ -66,7 +66,7 @@ assert.equal(as(admin, 'invite_athletes', { p_emails: ['nope'] }).error.code, '2
 const roster = () => as(admin, 'team_overview').data.members
 const member = (email) => roster().find((m) => m.email === email)
 const token = member('jake@college.test').token
-assert.deepEqual(call('anon', null, 'invite_info', { p_token: token }).data, { team: "St. Mary's Athletics", active: true, accepted: false, email_hint: 'j***@college.test' })
+assert.deepEqual(call('anon', null, 'invite_info', { p_token: token }).data, { team: "St. Mary's Athletics", active: true, accepted: false, email_hint: 'j***@college.test', brand: null })
 assert.equal(as(solo, 'accept_invite', { p_token: token }).error.code, 'P0403', 'forwarded link')
 assert.equal(as(jake, 'accept_invite', { p_token: 'f'.repeat(32) }).error.code, 'P0404')
 assert.equal(as(jake, 'accept_invite', { p_token: token }).data, "St. Mary's Athletics")
@@ -82,12 +82,30 @@ assert.equal(plan(jake).plan, 'team')
 as(admin, 'remove_team_member', { p_id: member('jake@college.test').id })
 assert.equal(plan(jake).plan, 'free')
 
+// Branding: only the licensed owner sets it; it reaches the app, invites and shared pitches
+const logo = 'data:image/png;base64,iVBORw0KGgo='
+const brandArgs = { p_school_name: "St. Mary's", p_logo: logo, p_primary: '#AA0000', p_secondary: null }
+const brand = { name: "St. Mary's", logo, primary: '#aa0000', secondary: null }
+assert.equal(as(solo, 'set_team_branding', brandArgs).error.code, '42501')
+assert.equal(as(admin, 'set_team_branding', brandArgs).error, null)
+for (const bad of [{ p_logo: 'https://evil.test/x.png' }, { p_logo: 'data:image/svg+xml;base64,PHN2Zz4=' }, { p_primary: 'red' }, { p_logo: `data:image/png;base64,${'A'.repeat(1500)}`.padEnd(150001, 'A') }]) {
+  assert.equal(as(admin, 'set_team_branding', { ...brandArgs, ...bad }).error.code, '23514')
+}
+assert.deepEqual(as(admin, 'my_brand').data, { brand, can_create_team: false })
+assert.deepEqual(call('anon', null, 'invite_info', { p_token: member('amy@college.test').token }).data.brand, brand)
+
 // License ends: athletes drop to Free, the roster survives, renewal restores access
 assert.equal(as(amy, 'accept_invite', { p_token: member('amy@college.test').token }).error, null)
+const amySlug = save(amy).data
+const shown = () => call('anon', null, 'get_pitch', { p_slug: amySlug }).data.brand
+assert.deepEqual(shown(), brand)
 await change(teamSub, { status: 'canceled' })
 await change(adminPro, { status: 'canceled' })
+assert.equal(shown(), null, 'branding ends with the license')
+assert.equal(as(admin, 'set_team_branding', brandArgs).error.code, '42501')
 assert.equal(plan(amy).plan, 'free'); assert.equal(plan(admin).plan, 'free')
 assert.equal(as(admin, 'invite_athletes', { p_emails: ['new@college.test'] }).error.code, '42501')
 await buy(admin, { plan: 'team', team_name: 'ignored' })
 assert.equal(plan(amy).plan, 'team'); assert.equal(plan(amy).team.name, "St. Mary's Athletics")
-console.log('billing.e2e passed: purchase, upgrade, cancel, roster invite')
+assert.deepEqual(shown(), brand, 'renewal brings branding back')
+console.log('billing.e2e passed: purchase, upgrade, cancel, roster invite, branding')

@@ -1,8 +1,11 @@
 import { useState } from 'react'
+import { BrandMark } from '../brand/Brand'
+import { brandVars } from '../brand/model'
 
-export function PitchBody({ pitch }) {
+export function PitchBody({ pitch, brand }) {
   return (
-    <article className="card pitch">
+    <article className="card pitch" style={brandVars(brand)}>
+      {brand && <header className="brand pitch-brand"><BrandMark brand={brand} /></header>}
       <p className="small muted">Subject</p>
       <h2>{pitch.subject}</h2>
       <p>{pitch.opener}</p>
@@ -18,11 +21,20 @@ export function PitchBody({ pitch }) {
   )
 }
 
+// navigator.clipboard needs HTTPS or localhost; a LAN install on plain HTTP uses the old way.
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true } catch { /* fall through */ }
+  const el = Object.assign(document.createElement('textarea'), { value: text })
+  el.style.cssText = 'position:fixed;opacity:0'
+  document.body.append(el); el.select()
+  try { return document.execCommand('copy') } catch { return false } finally { el.remove() }
+}
+
 export function CopyButton({ text, label = 'Copy pitch text' }) {
   const [done, setDone] = useState(false)
   return (
     <button type="button" className="btn btn-secondary" onClick={async () => {
-      try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 2000) } catch { /* clipboard blocked */ }
+      if (await copyText(text)) { setDone(true); setTimeout(() => setDone(false), 2000) }
     }}>{done ? 'Copied' : label}</button>
   )
 }

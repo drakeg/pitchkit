@@ -14,3 +14,8 @@ test('day 10 email works without a saved pitch', () => {
   assert.match(m.subject, /^Day 10/)
   assert.ok(!m.text.includes('/p/'))
 })
+
+test('department name replaces the default footer', () => {
+  const m = reminderEmail({ day: 4, business_name: 'Gym', pitch_slug: null, brand: 'State Athletics' }, 'https://x.test')
+  assert.match(m.text, /State Athletics · PitchKit$/)
+})

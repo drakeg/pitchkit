@@ -1,0 +1,117 @@
+# Self-hosted PitchKit: ./selfhost/init.sh && docker compose up -d --build
+# Guide and settings: SELF_HOSTING.md. Only `web` is published; state lives in the `db-data` volume.
+name: pitchkit
+
+x-db-env: &db-env
+  PGHOST: db
+  PGUSER: postgres
+  PGPASSWORD: ${POSTGRES_PASSWORD:?run ./selfhost/init.sh first}
+  PGDATABASE: pitchkit
+  API_DB_PASSWORD: ${API_DB_PASSWORD:?run ./selfhost/init.sh first}
+  AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?run ./selfhost/init.sh first}
+
+services:
+  web: # the app, and the only entry point: proxies /auth/v1 and /rest/v1
+    build: .
+    image: pitchkit-web:local
+    restart: unless-stopped
+    ports: ["${BIND_ADDRESS:-0.0.0.0}:${HTTP_PORT:-8080}:80"]
+    environment:
+      AUTH_UPSTREAM: auth:9999
+      REST_UPSTREAM: rest:3000
+      TRUSTED_PROXY: ${TRUSTED_PROXY:-127.0.0.1}
+      SMTP_HOST: ${SMTP_HOST:-}
+    depends_on:
+      rest: { condition: service_healthy }
+      auth: { condition: service_healthy }
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./selfhost/init.sh first}
+      POSTGRES_DB: pitchkit
+    volumes: ["db-data:/var/lib/postgresql/data"]
+    healthcheck:
+      # TCP, so the temporary socket-only server used during first init doesn't count
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d pitchkit"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  # Two one-shot jobs. Both are idempotent and run again on every `docker compose up`.
+  db-roles:
+    image: postgres:17-alpine
+    command: ["sh", "/selfhost/db.sh", "roles"]
+    environment: *db-env
+    volumes: ["./selfhost:/selfhost:ro"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  migrate:
+    image: postgres:17-alpine
+    command: ["sh", "/selfhost/db.sh", "migrate"]
+    environment: *db-env
+    volumes: ["./selfhost:/selfhost:ro", "./supabase/migrations:/migrations:ro"]
+    depends_on:
+      auth: { condition: service_healthy } # creates auth.users, which the schema references
+
+  auth: # accounts and password hashing (MIT)
+    image: supabase/gotrue:v2.200.0
+    restart: unless-stopped
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: ${PUBLIC_URL:?run ./selfhost/init.sh first}
+      GOTRUE_SITE_URL: ${PUBLIC_URL}
+      GOTRUE_URI_ALLOW_LIST: ${PUBLIC_URL}/**
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${AUTH_DB_PASSWORD}@db:5432/pitchkit
+      GOTRUE_JWT_SECRET: ${JWT_SECRET:?run ./selfhost/init.sh first}
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_JWT_EXP: 3600
+      GOTRUE_PASSWORD_MIN_LENGTH: 8
+      GOTRUE_DISABLE_SIGNUP: ${DISABLE_SIGNUP:-false}
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_MAILER_AUTOCONFIRM: ${EMAIL_AUTOCONFIRM:-false}
+      GOTRUE_MAILER_URLPATHS_CONFIRMATION: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_INVITE: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_RECOVERY: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: /auth/v1/verify
+      GOTRUE_RATE_LIMIT_HEADER: X-Real-IP
+      GOTRUE_SMTP_HOST: ${SMTP_HOST:-}
+      GOTRUE_SMTP_PORT: ${SMTP_PORT:-587}
+      GOTRUE_SMTP_USER: ${SMTP_USER:-}
+      GOTRUE_SMTP_PASS: ${SMTP_PASS:-}
+      GOTRUE_SMTP_ADMIN_EMAIL: ${SMTP_FROM:-}
+      GOTRUE_SMTP_SENDER_NAME: ${SMTP_SENDER_NAME:-PitchKit}
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:9999/health"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+    depends_on:
+      db-roles: { condition: service_completed_successfully }
+
+  rest: # HTTP API over the database functions (MIT)
+    image: postgrest/postgrest:v16.8
+    restart: unless-stopped
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${API_DB_PASSWORD}@db:5432/pitchkit
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      PGRST_OPENAPI_MODE: disabled
+      PGRST_ADMIN_SERVER_PORT: 3001
+    healthcheck:
+      test: ["CMD", "postgrest", "--ready"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  db-data:

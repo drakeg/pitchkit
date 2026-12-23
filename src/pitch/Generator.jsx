@@ -3,6 +3,8 @@ import { CATEGORIES, DIVISIONS, generatePitch, pitchAsText } from './generate'
 import { savePitch } from './store'
 import { CopyButton, PitchBody } from './PitchBody'
 import PdfButton from './PdfButton'
+import { useMyBrand } from '../brand/store'
+import { emailReminders } from '../lib/config'
 import Shell from '../auth/Shell'
 import { useSession } from '../auth/session'
 import { addProspect } from '../tracker/store'
@@ -32,6 +34,7 @@ export default function Generator() {
   const [tracked, setTracked] = useState(false)
   const session = useSession()
   const [plan, refreshPlan] = usePlan(session)
+  const { brand } = useMyBrand(session)
   const gate = saveGate(plan, !!session)
   const p = (k) => ({ value: profile[k], onChange: (e) => setProfile({ ...profile, [k]: e.target.value }) })
   const b = (k) => ({ value: business[k], onChange: (e) => setBusiness({ ...business, [k]: e.target.value }) })
@@ -107,7 +110,7 @@ export default function Generator() {
 
       {pitch && (
         <section aria-live="polite">
-          <PitchBody pitch={pitch} />
+          <PitchBody pitch={pitch} brand={brand} />
           <div className="card no-print">
             <h3>Follow-up plan</h3>
             <ul>{pitch.followUp.map((f) => <li key={f.day}><strong>Day {f.day}:</strong> {f.message}</li>)}</ul>
@@ -120,7 +123,7 @@ export default function Generator() {
           </div>
           {gate === 'upgrade' && !link && <Upgrade>You've used your free pitch. Athlete Pro gives you unlimited pitches, the prospect tracker and PDF export.</Upgrade>}
           {tracked && <p role="status" className="no-print">Added to your <a href="/tracker">tracker</a>. Mark it Sent once you've pitched them.</p>}
-          {link && session === null && <p className="small no-print"><a href="/login?next=/tracker">Create a free account</a> to track this pitch and get follow-up reminders.</p>}
+          {link && session === null && <p className="small no-print"><a href="/login?next=/tracker">Create a free account</a> to track this pitch{emailReminders && ' and get follow-up reminders'}.</p>}
           {link && <p role="status" className="no-print">Share this link with the business: <a href={link}>{link}</a> <CopyButton text={link} label="Copy link" /></p>}
         </section>
       )}

@@ -26,7 +26,7 @@ services:
       auth: { condition: service_healthy }
 
   db:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./selfhost/init.sh first}
@@ -41,7 +41,7 @@ services:
 
   # Two one-shot jobs. Both are idempotent and run again on every `docker compose up`.
   db-roles:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     command: ["sh", "/selfhost/db.sh", "roles"]
     environment: *db-env
     volumes: ["./selfhost:/selfhost:ro"]
@@ -49,7 +49,7 @@ services:
       db: { condition: service_healthy }
 
   migrate:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     command: ["sh", "/selfhost/db.sh", "migrate"]
     environment: *db-env
     volumes: ["./selfhost:/selfhost:ro", "./supabase/migrations:/migrations:ro"]

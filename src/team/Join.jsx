@@ -19,7 +19,7 @@ export default function Join({ token }) {
   }
 
   return (
-    <Shell>
+    <Shell brand={info?.brand}>
       <h1>{info ? `Join ${info.team}` : 'Team invite'}</h1>
       {err && <p role="alert" className="alert">{err}</p>}
       {info === undefined && !err && <p role="status">Loading…</p>}
@@ -28,7 +28,7 @@ export default function Join({ token }) {
       {info && !joined && !info.active && <p>This team's license isn't active right now. Ask your athletic department.</p>}
       {info?.active && !joined && (
         <div className="card stack">
-          <p>{info.team} covers Athlete Pro for you: unlimited pitches, the prospect tracker and PDF export. Your athletic department can see that you joined, not your pitches or deals.</p>
+          <p>{info.team} covers Athlete Pro for you: unlimited pitches, the prospect tracker and PDF export. Your athletic department can see that you joined, not your pitches or deals.{info.brand && ' Its name and logo appear on the pitches you share.'}</p>
           <p className="small">This invite is for {info.email_hint}.</p>
           {session === null && <a className="btn btn-primary" href={login}>Sign in or create an account</a>}
           {session && <button className="btn btn-primary" disabled={busy} onClick={accept}>{busy ? 'Joining…' : `Join as ${session.user.email}`}</button>}

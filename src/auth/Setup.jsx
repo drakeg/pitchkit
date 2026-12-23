@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { selfHosted } from '../lib/config'
 import { supabase } from '../lib/supabase'
 import { useSession } from './session'
 import Shell from './Shell'
@@ -31,7 +32,7 @@ export default function Setup() {
       <h1>First-run setup</h1>
       {needsSetup === undefined && <p role="status">Checking setup status…</p>}
       {needsSetup === null && <p role="alert">Could not check setup status. Reload to try again.</p>}
-      {needsSetup === false && (msg ? <p role="status">{msg.text} <a href="/tracker">Go to your tracker</a></p>
+      {needsSetup === false && (msg ? <p role="status">{msg.text} <a href="/team">Set up your department</a> or <a href="/app">build a pitch</a></p>
         : <p>Setup is complete. <a href="/login">Sign in</a></p>)}
       {needsSetup && session === null && (
         <div className="card">
@@ -41,7 +42,7 @@ export default function Setup() {
       )}
       {needsSetup && session && (
         <form className="card auth-form" onSubmit={claim}>
-          <p><strong>Step 2:</strong> signed in as {session.user.email}. Paste the one-time setup token. Read it in the Supabase SQL editor with <code>select token from private.bootstrap_token;</code></p>
+          <p><strong>Step 2:</strong> signed in as {session.user.email}. Paste the one-time setup token. {selfHosted ? <>On the server, run <code>./selfhost/setup-token.sh</code></> : <>Read it in the Supabase SQL editor with <code>select token from private.bootstrap_token;</code></>}</p>
           <label className="field"><span>Setup token</span><input required autoComplete="off" spellCheck="false" value={token} onChange={(e) => setToken(e.target.value)} /></label>
           <button className="btn btn-primary" disabled={busy}>{busy ? 'Working…' : 'Make me the administrator'}</button>
           {msg && <p role="alert" className="alert">{msg.text}</p>}

@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "node --test \"src/**/*.test.js\" \"supabase/functions/**/*.test.js\"",
     "test:db": "supabase/tests/run.sh",
-    "stripe:setup": "node scripts/stripe-setup.mjs"
+    "stripe:setup": "node scripts/stripe-setup.mjs",
+    "test:selfhost": "selfhost/smoke.sh"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",

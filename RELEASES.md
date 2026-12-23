@@ -10,6 +10,7 @@ Prefer Conventional Commits to clarify changes, but manually verify impact befor
 
 ## History
 
+- Unreleased — Sprint 5: Docker Compose self-hosting (SELF_HOSTING.md), `/healthz`, department branding on `/team`, administrator-created teams while billing is off, CI database and self-host tests. Requires migration `20261223010000_branding_health.sql`; until it is applied `/healthz` reports 503 and saving branding fails, and everything else works as before. Redeploy `send-reminders` to put the department name in reminder emails.
 - Unreleased — Sprint 4: Stripe checkout and portal (`/billing`), Team License rosters (`/team`, `/join/<token>`), plan gating. Requires migration `20261222200000_billing_teams.sql`; selling also needs the `billing` and `stripe-webhook` functions and their secrets (README "Billing"). Nothing is gated until `billing_enabled` is set. When it is, saving a pitch needs an account and Free accounts keep one saved pitch; existing pitches and tracker rows are kept.
 - Unreleased — Sprint 3: accounts (`/login`), first-run admin setup (`/setup`), prospect tracker (`/tracker`), day-4/day-10 reminder edge function, PDF export, `create_pitch` rate limiting, `npm run test:db`. Requires migration `20261219120000_accounts_tracker_reminders.sql`; reminders also need the `send-reminders` function, its secrets and a daily schedule (README).
 - Unreleased — Sprint 2: free pitch builder at `/app`, shareable pitch pages at `/p/<id>`, `npm test` in CI. Requires migration `20261217203000_create_pitches.sql`.

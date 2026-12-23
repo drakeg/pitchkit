@@ -1,0 +1,82 @@
+# Rendered by the nginx image's envsubst step. Only ${UPPER_CASE} names are ours.
+map "${SMTP_HOST}" $email_enabled { "" false; default true; }
+# The app's placeholder API key is not a login; PostgREST would reject it as a bad JWT.
+map $http_authorization $api_authorization { "Bearer self-hosted" ""; default $http_authorization; }
+
+server {
+  listen 80;
+  root /usr/share/nginx/html;
+  server_tokens off;
+  client_max_body_size 1m;
+  resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+
+  # Client IPs drive rate limits. Believe X-Forwarded-For only from TRUSTED_PROXY.
+  set_real_ip_from ${TRUSTED_PROXY};
+  real_ip_header X-Forwarded-For;
+  real_ip_recursive on;
+
+  # Variables make nginx re-resolve the names after a container is recreated.
+  set $auth_upstream ${AUTH_UPSTREAM};
+  set $rest_upstream ${REST_UPSTREAM};
+
+  add_header X-Content-Type-Options nosniff always;
+  add_header Referrer-Policy strict-origin-when-cross-origin always;
+  add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'" always;
+
+  proxy_set_header Host $http_host;
+  proxy_set_header X-Real-IP $remote_addr;
+  proxy_set_header X-Forwarded-For $remote_addr;
+  proxy_connect_timeout 5s;
+
+  # Liveness: nginx is up. Used by the container healthcheck.
+  location = /livez {
+    access_log off;
+    default_type application/json;
+    return 200 '{"status":"ok"}';
+  }
+
+  # Readiness: the API can query a migrated database. Point monitoring here.
+  location = /healthz {
+    access_log off;
+    rewrite ^ /rpc/health break;
+    proxy_pass http://$rest_upstream;
+    proxy_set_header Host $http_host;
+    proxy_set_header Authorization "";
+    proxy_read_timeout 5s;
+    proxy_intercept_errors on;
+    error_page 400 401 403 404 500 502 503 504 =503 @unhealthy;
+  }
+  location @unhealthy {
+    internal;
+    default_type application/json;
+    return 503 '{"status":"error","database":"unavailable"}';
+  }
+
+  location = /config.js {
+    default_type application/javascript;
+    add_header Cache-Control no-store always;
+    return 200 'window.__PITCHKIT__ = { selfHosted: true, email: $email_enabled }';
+  }
+
+  location ^~ /auth/v1/admin { return 404; }
+  location ^~ /auth/v1/ {
+    rewrite ^/auth/v1/(.*)$ /$1 break;
+    proxy_pass http://$auth_upstream;
+  }
+  location ^~ /rest/v1/ {
+    rewrite ^/rest/v1/(.*)$ /$1 break;
+    proxy_pass http://$rest_upstream;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header Authorization $api_authorization;
+  }
+
+  location ^~ /assets/ {
+    expires 1y;
+    try_files $uri =404;
+  }
+  location / {
+    try_files $uri /index.html;
+  }
+}

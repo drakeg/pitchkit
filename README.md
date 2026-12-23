@@ -1,14 +1,14 @@
 # PitchKit
 
 <!-- madmallard-badges:start -->
-![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=white) ![React 19.3.1 (locked)](https://img.shields.io/badge/React%2019.3.1%20%28locked%29-149ECA?logo=react&logoColor=white) ![Vercel](https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white) ![Docker Compose](https://img.shields.io/badge/Docker%20Compose-2496ED?logo=docker&logoColor=white) ![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white) ![React 19.3.1 (locked)](https://img.shields.io/badge/React%2019.3.1%20%28locked%29-149ECA?logo=react&logoColor=white) ![Vercel](https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white)
 
 [![ci](https://github.com/drakeg/pitchkit/actions/workflows/ci.yml/badge.svg)](https://github.com/drakeg/pitchkit/actions/workflows/ci.yml) [![License](https://img.shields.io/github/license/drakeg/pitchkit)](https://github.com/drakeg/pitchkit/blob/HEAD/LICENSE) [![Issues](https://img.shields.io/github/issues/drakeg/pitchkit)](https://github.com/drakeg/pitchkit/issues) [![Pull requests](https://img.shields.io/github/issues-pr/drakeg/pitchkit)](https://github.com/drakeg/pitchkit/pulls)
 <!-- madmallard-badges:end -->
 
 Local sponsor pitches for small-college athletes. PitchKit helps D2, D3, NAIA and JUCO athletes turn their profile into a clear, priced offer a nearby business can say yes to, then keeps them following up until the deal closes.
 
-**Status:** Sprint 4 — pitch builder, accounts, prospect tracker, and Stripe test-mode billing with Team License rosters (see [SPRINTS.md](SPRINTS.md)). The landing page at **https://pitchkit-topaz.vercel.app** still collects founding-user signups.
+**Status:** Sprint 5 — pitch builder, accounts, prospect tracker, Stripe test-mode billing, Team License rosters with department branding, and Docker Compose self-hosting (see [SPRINTS.md](SPRINTS.md)). The landing page at **https://pitchkit-topaz.vercel.app** still collects founding-user signups.
 
 ## Plans (as shown on the landing page)
 
@@ -107,6 +107,30 @@ A failed payment (`past_due`) keeps access while Stripe retries the card. When a
 
 Keep **Confirm email** on in Supabase Auth: invites and founding pricing rely on confirmed addresses. In Supabase Auth → URL Configuration, allow `https://<your-site>/**` so sign-in links can return to `/join/...`. Before going live, clear test data: `delete from public.subscriptions; delete from public.billing_customers;`.
 
+## Department branding (Sprint 5)
+
+On `/team`, the Team License owner sets a school name, logo and two colors. They appear in the app for the owner and athletes, on invite pages, and on every pitch the athletes share or print. Branding shows only while the license is active; it is saved if the license lapses.
+
+- Logos are shrunk in the browser and stored in the database as a small PNG (150,000 characters at most). Links to outside images and SVG are rejected.
+- Button text switches between black and white so it stays readable on any color.
+- While billing is off there is no purchase to create a team, so the administrator creates one on `/team`. If billing is turned on later, that team needs a license.
+
+## Self-hosting
+
+Run the whole app on your own machine with Docker, without Vercel or Supabase accounts:
+
+```bash
+git clone https://github.com/drakeg/pitchkit && cd pitchkit
+./selfhost/init.sh http://<this-machine>:8080
+docker compose up -d --build
+```
+
+[SELF_HOSTING.md](SELF_HOSTING.md) covers first-run setup, settings, HTTPS, backup and restore, upgrades and current limits.
+
+## Health check
+
+`GET /healthz` returns `200 {"status":"ok","database":"ok"}` when the app can query a migrated database, otherwise `503`. Self-hosted installs answer it from nginx, Vercel from `api/health.js`. Self-hosted installs also have `/livez`, which only says the web server is up.
+
 ## Setup
 
 Prerequisites: Node.js 20.19+ (22 recommended) and npm.
@@ -120,9 +144,9 @@ npm run build     # outputs dist/
 npm run preview
 ```
 
-### Run against your own backend
+### Run against your own Supabase project
 
-1. Create a Supabase project (or Postgres + PostgREST) and apply the SQL in [`supabase/migrations/`](supabase/migrations) in filename order (SQL editor, `psql`, or `supabase db push`).
+1. Create a Supabase project and apply the SQL in [`supabase/migrations/`](supabase/migrations) in filename order (SQL editor, `psql`, or `supabase db push`).
 2. `cp .env.example .env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (publishable/anon key only — never a service-role key).
 3. `npm run dev` and submit an email; a row appears in `leads`.
 
@@ -147,13 +171,17 @@ vercel --prod
 
 ## Testing
 
-CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `npm ci`, `npm run lint`, `npm test` and `npm run build` on pushes to `main` and on PRs.
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs lint, unit tests and the build, `npm run test:db` on Postgres 15 and 17, and `npm run test:selfhost` on pushes to `main` and on PRs.
 
-`npm run test:db` applies every migration to a throwaway local Postgres (15+; set `PGHOST`/`PGPORT`, user `postgres`) with a small Supabase stub, then tests first-run setup (wrong token, repeat, 12-way concurrent claim, upgrade re-run), tracker RLS, day-4/day-10 reminder scheduling, `create_pitch` rate limits, plan gating, and the purchase, upgrade, cancel and roster invite flows (needs `npm ci`; Stripe is simulated in memory). Signup is verified manually by submitting a `pitchkit-test+<date>@example.com` address and checking the `leads` table.
+`npm run test:db` applies every migration to a throwaway local Postgres (15+; set `PGHOST`/`PGPORT`, user `postgres`) with a small Supabase stub, then tests first-run setup (wrong token, repeat, 12-way concurrent claim, upgrade re-run), tracker RLS, day-4/day-10 reminder scheduling, `create_pitch` rate limits, plan gating, and the purchase, upgrade, cancel and roster invite flows, branding and the health check (needs `npm ci`; Stripe is simulated in memory).
+
+`npm run test:selfhost` builds the Compose stack in a clean checkout and checks install, first-run setup, branding, email confirmation, backup and restore, restarts and a database outage (needs Docker, `curl` and `jq`).
+
+Landing-page signup is verified manually by submitting a `pitchkit-test+<date>@example.com` address and checking the `leads` table.
 
 ## Project docs
 
-[SPRINTS.md](SPRINTS.md) · [BACKLOG.md](BACKLOG.md) · [AGENTS.md](AGENTS.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [RELEASES.md](RELEASES.md) · [SECURITY.md](SECURITY.md) · [DEPLOYMENT_PORTABILITY.md](DEPLOYMENT_PORTABILITY.md)
+[SELF_HOSTING.md](SELF_HOSTING.md) · [SPRINTS.md](SPRINTS.md) · [BACKLOG.md](BACKLOG.md) · [AGENTS.md](AGENTS.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [RELEASES.md](RELEASES.md) · [SECURITY.md](SECURITY.md) · [DEPLOYMENT_PORTABILITY.md](DEPLOYMENT_PORTABILITY.md)
 
 ## License
 

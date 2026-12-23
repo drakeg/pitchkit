@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useState } from 'react'
 import Shell from '../auth/Shell'
+import { brandChanged, useMyBrand } from '../brand/store'
 import { useSession } from '../auth/session'
 import { parseEmails } from '../billing/model'
 import { CopyButton } from '../pitch/PitchBody'
-import { inviteAthletes, removeMember, renameTeam, teamOverview } from './store'
+import BrandingForm from './BrandingForm'
+import { createTeam, inviteAthletes, removeMember, renameTeam, setBranding, teamOverview } from './store'
 
 const inviteUrl = (token) => `${window.location.origin}/join/${token}`
 const mailto = (m, team) => `mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent(`Join ${team} on PitchKit`)}&body=${encodeURIComponent(`${team} has a PitchKit license that covers you. Sign in with this email address to join:\n\n${inviteUrl(m.token)}`)}`
 
 export default function Team() {
   const session = useSession()
+  const { can_create_team: canCreate } = useMyBrand(session)
   const [team, setTeam] = useState(undefined)
+  const [newName, setNewName] = useState('')
   const [text, setText] = useState('')
   const [msg, setMsg] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -45,7 +49,14 @@ export default function Team() {
       <h1>{team ? team.name : 'Team roster'}</h1>
       {msg && <p role={msg.err ? 'alert' : 'status'} className={msg.err ? 'alert' : ''}>{msg.text}</p>}
       {team === undefined && !msg && <p role="status">Loading…</p>}
-      {team === null && <p>You don't manage a team. <a href="/billing">See the Team License</a></p>}
+      {team === null && !canCreate && <p>You don't manage a team. <a href="/billing">See the Team License</a></p>}
+      {team === null && canCreate && (
+        <form className="card stack" onSubmit={(e) => { e.preventDefault(); run(async () => { await createTeam(newName); window.location.reload() /* the nav gains a Team link */ }) }}>
+          <p>Create your department to invite athletes and put your school's name, logo and colors on their pitches.</p>
+          <label className="field"><span>Department name</span><input required maxLength={120} value={newName} onChange={(e) => setNewName(e.target.value)} /></label>
+          <button className="btn btn-primary" disabled={busy}>Create department</button>
+        </form>
+      )}
       {team && (
         <>
           {!team.active && <p role="alert" className="alert">Your Team License isn't active, so your athletes are on the Free plan. Your roster is saved. <a href="/billing">Renew it</a></p>}
@@ -57,6 +68,7 @@ export default function Team() {
               <button className="btn btn-primary" disabled={busy}>Create invites</button>
             </form>
           )}
+          {team.active && <BrandingForm team={team} busy={busy} onSave={(b) => run(async () => { await setBranding(b); brandChanged(); return 'Branding saved.' })} />}
           <div className="actions">
             <span className="small">{team.members.length - pending.length} joined, {pending.length} invited</span>
             {pending.length > 0 && <CopyButton label="Copy all invite links" text={pending.map((m) => `${m.email}\t${inviteUrl(m.token)}`).join('\n')} />}

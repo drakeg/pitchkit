@@ -16,10 +16,14 @@ Deno.serve(async (req) => {
   const { data: due, error } = await db.rpc('due_reminders')
   if (error) return Response.json({ error: 'could not load reminders' }, { status: 500 })
 
+  // Department names are optional: a failure here must not hold up reminders.
+  const { data: brands } = await db.rpc('reminder_brands', { p_ids: (due ?? []).map((r: { prospect_id: number }) => r.prospect_id) })
+  const brandOf = new Map((brands ?? []).map((b: { prospect_id: number; brand: string | null }) => [b.prospect_id, b.brand]))
+
   let sent = 0, failed = 0
   for (const r of due ?? []) {
     if (dryRun) continue
-    const { subject, text } = reminderEmail(r, site)
+    const { subject, text } = reminderEmail({ ...r, brand: brandOf.get(r.prospect_id) }, site)
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },

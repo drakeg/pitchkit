@@ -8,6 +8,7 @@
   --accent: #1E7A3C;
   --accent-hover: #15602E;
   --on-accent: #FFFFFF;
+  --focus: #1E7A3C;
   --secondary-hover: #F0EDE4;
 
   --font-head: 'Archivo', system-ui, sans-serif;
@@ -37,7 +38,7 @@ h3 { font: var(--h3); }
 p, li, dd { text-wrap: pretty; }
 p { margin: 0; }
 a { color: inherit; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--s4); }
 .band { padding: var(--s8) 0; }
@@ -247,6 +248,14 @@ ul.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--s2
 .field textarea { font: inherit; font-size: 1rem; padding: 10px 12px; border: var(--bw) solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--text); resize: vertical; }
 .actions { align-items: center; }
 .tracker .btn { padding: 6px 12px; font-size: 14px; }
+/* ===== Department branding ===== */
+.brand .brand-logo { width: auto; height: auto; max-width: 160px; max-height: 48px; }
+.app-nav.branded, .pitch-brand { padding-bottom: var(--s3); border-bottom: 4px solid var(--brand-stripe, var(--border)); }
+.pitch-brand { margin-bottom: var(--s4); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.brand-preview { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; padding: var(--s3); border: var(--bw) solid var(--border); border-bottom: 4px solid var(--brand-stripe, var(--border)); border-radius: var(--radius); }
+.color-field { display: flex; align-items: center; gap: var(--s2); }
+.color-field input { width: 48px; height: 36px; padding: 2px; border: var(--bw) solid var(--border); border-radius: var(--radius); background: var(--surface); }
+
 @media print {
   .no-print, .nav, footer { display: none !important; }
   body { background: #fff; color: #000; }

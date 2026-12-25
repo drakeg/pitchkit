@@ -102,3 +102,19 @@ Sprints run sequentially; scope and dates adjust to capacity. Each sprint record
 **Acceptance:** Fresh `docker compose up` on a LAN host reaches a working first-run setup and pitch flow.
 
 **Outcome (PR):** In CI, `npm run test:selfhost` starts from a clean checkout and passes: install, first-run admin setup, anonymous and branded pitches, closed tables, email confirmation, backup, rejected bad backup, restore, container recreation and database outage. Branding UI checked in a browser against a mocked API. Not yet run: the hosted Supabase project, the Vercel `/healthz` function against a live database, and a physical LAN host. Self-hosted reminders and billing are not included (BACKLOG.md).
+
+## Sprint 6 — Self-hosted email, account recovery and site identity
+
+**Goal:** A self-hosted install follows up with athletes by itself, looks like the operator's own site, and needs nothing looked up to get started.
+
+- [x] `mailer` service in Compose: day-4/day-10 reminders on a daily schedule over any SMTP server, with `--test` and `--now` commands
+- [x] Roster invites emailed from `/team` on self-hosted installs, with sent/failed status and resend
+- [x] Forgotten-password pages (`/forgot`, `/reset`), hosted and self-hosted
+- [x] Install-wide name, logo and colors (`/admin`) on signed-out pages, the app, shared pitches and reminder footers
+- [x] First-run setup without a token: one form, first person to finish is the administrator, then closed for good
+- [x] Fonts bundled; a self-hosted install makes no outside requests from the browser
+- [ ] Apply migration `20261225170000_setup_site_branding_mail.sql` to the hosted Supabase project, redeploy, and open `/setup` at once (owner, after the Sprint 5 step)
+
+**Acceptance:** From a clean checkout with SMTP set, invites, password links and due reminders arrive once each; a mail outage loses nothing; signed-out pages show the site's branding.
+
+**Outcome (PR):** Unit and database tests cover the schedule, mail failures, invite queue and permissions. Setup, branding, invites, password reset and reminders were run in a browser against the real auth and API servers with a local mail server. `npm run test:selfhost` covers the same in Compose. Not yet run: a commercial SMTP provider and the hosted Supabase project (paused as of 2026-12-25).

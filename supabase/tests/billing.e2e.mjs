@@ -91,7 +91,7 @@ assert.equal(as(admin, 'set_team_branding', brandArgs).error, null)
 for (const bad of [{ p_logo: 'https://evil.test/x.png' }, { p_logo: 'data:image/svg+xml;base64,PHN2Zz4=' }, { p_primary: 'red' }, { p_logo: `data:image/png;base64,${'A'.repeat(1500)}`.padEnd(150001, 'A') }]) {
   assert.equal(as(admin, 'set_team_branding', { ...brandArgs, ...bad }).error.code, '23514')
 }
-assert.deepEqual(as(admin, 'my_brand').data, { brand, can_create_team: false })
+assert.deepEqual(as(admin, 'my_brand').data, { brand, is_admin: false, can_create_team: false })
 assert.deepEqual(call('anon', null, 'invite_info', { p_token: member('amy@college.test').token }).data.brand, brand)
 
 // License ends: athletes drop to Free, the roster survives, renewal restores access

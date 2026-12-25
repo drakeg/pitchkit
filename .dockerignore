@@ -6,3 +6,7 @@
 !public
 !src
 !selfhost/nginx.conf.template
+!selfhost/mailer
+selfhost/mailer/node_modules
+selfhost/mailer/*.test.js
+!supabase/functions/send-reminders/message.js

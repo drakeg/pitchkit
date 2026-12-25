@@ -3,7 +3,7 @@ import { CATEGORIES, DIVISIONS, generatePitch, pitchAsText } from './generate'
 import { savePitch } from './store'
 import { CopyButton, PitchBody } from './PitchBody'
 import PdfButton from './PdfButton'
-import { useMyBrand } from '../brand/store'
+import { useMyBrand, useSite } from '../brand/store'
 import { emailReminders } from '../lib/config'
 import Shell from '../auth/Shell'
 import { useSession } from '../auth/session'
@@ -34,7 +34,9 @@ export default function Generator() {
   const [tracked, setTracked] = useState(false)
   const session = useSession()
   const [plan, refreshPlan] = usePlan(session)
-  const { brand } = useMyBrand(session)
+  const { brand: mine } = useMyBrand(session)
+  const site = useSite()
+  const brand = mine ?? site?.brand
   const gate = saveGate(plan, !!session)
   const p = (k) => ({ value: profile[k], onChange: (e) => setProfile({ ...profile, [k]: e.target.value }) })
   const b = (k) => ({ value: business[k], onChange: (e) => setBusiness({ ...business, [k]: e.target.value }) })

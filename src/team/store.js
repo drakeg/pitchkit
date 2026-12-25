@@ -18,11 +18,12 @@ async function rpc(name, args, fallback) {
 
 export const teamOverview = () => rpc('team_overview', {}, 'Could not load your roster. Please try again.')
 export const inviteAthletes = (emails) => rpc('invite_athletes', { p_emails: emails }, 'Could not add those athletes. Invite up to 500 at a time and 1,000 in total.')
+export const emailInvitesTo = (ids) => rpc('email_invites', { p_ids: ids }, 'Could not email those invites. Please try again.')
 export const removeMember = (id) => rpc('remove_team_member', { p_id: id }, 'Could not remove that athlete. Please try again.')
 export const renameTeam = (name) => rpc('rename_team', { p_name: name }, 'Could not rename the team. Please try again.')
 export const createTeam = (name) => rpc('create_team', { p_name: name }, 'Could not create the team. Please try again.')
 export const setBranding = (b) => rpc('set_team_branding',
-  { p_school_name: b.school_name, p_logo: b.logo, p_primary: b.primary, p_secondary: b.secondary },
+  { p_school_name: b.name, p_logo: b.logo, p_primary: b.primary, p_secondary: b.secondary },
   'Could not save your branding. Please try again.')
 export const inviteInfo = (token) => rpc('invite_info', { p_token: token }, 'Could not load this invite. Please try again.')
 export const acceptInvite = (token) => rpc('accept_invite', { p_token: token }, 'Could not accept this invite. Please try again.')

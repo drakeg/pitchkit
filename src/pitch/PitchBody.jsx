@@ -5,7 +5,7 @@ import { brandVars } from '../brand/model'
 export function PitchBody({ pitch, brand }) {
   return (
     <article className="card pitch" style={brandVars(brand)}>
-      {brand && <header className="brand pitch-brand"><BrandMark brand={brand} /></header>}
+      {(brand?.name || brand?.logo) && <header className="brand pitch-brand"><BrandMark brand={brand} /></header>}
       <p className="small muted">Subject</p>
       <h2>{pitch.subject}</h2>
       <p>{pitch.opener}</p>

@@ -12,7 +12,7 @@ x-db-env: &db-env
 
 services:
   web: # the app, and the only entry point: proxies /auth/v1 and /rest/v1
-    build: .
+    build: { context: ., target: web }
     image: pitchkit-web:local
     restart: unless-stopped
     ports: ["${BIND_ADDRESS:-0.0.0.0}:${HTTP_PORT:-8080}:80"]
@@ -113,6 +113,25 @@ services:
       retries: 40
     depends_on:
       migrate: { condition: service_completed_successfully }
+
+  mailer: # roster invites and day-4/day-10 reminders; idles until SMTP_HOST is set
+    build: { context: ., target: mailer }
+    image: pitchkit-mailer:local
+    restart: unless-stopped
+    environment:
+      REST_URL: http://rest:3000
+      SITE_URL: ${PUBLIC_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      REMINDER_TIME: ${REMINDER_TIME:-09:00}
+      REMINDER_TZ: ${REMINDER_TZ:-UTC}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_SENDER_NAME: ${SMTP_SENDER_NAME:-PitchKit}
+    depends_on:
+      rest: { condition: service_healthy }
 
 volumes:
   db-data:

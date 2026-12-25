@@ -10,6 +10,7 @@ Runs on one machine with Docker. No Vercel, Supabase or Mad Mallard account is n
 | `db` | `postgres:17-alpine` | All data, in the `db-data` volume |
 | `auth` | `supabase/gotrue` | Accounts and password hashing |
 | `rest` | `postgrest/postgrest` | API over the database functions |
+| `mailer` | built from this repo (Node) | Roster invites and day-4/day-10 reminder emails. Idle until SMTP is set up |
 | `db-roles`, `migrate` | `postgres:17-alpine` | Run once on each start, then exit |
 
 You need Docker with Compose v2, `openssl`, and internet access for the first build. CI tests this on Linux x86-64. Other platforms, Kubernetes and ECS are untested.
@@ -26,11 +27,11 @@ docker compose up -d --build
 
 ### Create the administrator
 
-1. Open `http://192.168.1.20:8080/setup` and create your account.
-2. Return to `/setup`. On the server, run `./selfhost/setup-token.sh` and paste the token.
-3. Optional: open `/team` to create your department, add its logo and colors, and invite athletes.
+1. Open `http://192.168.1.20:8080`. A new install goes straight to setup. Enter your email and a password.
+2. Optional: on **Site** (`/admin`), set the name, logo and colors people see on every page, including sign-in.
+3. Optional: on **Team**, create your department, add its own logo and colors, and invite athletes.
 
-The token works once. After that, `/setup` is closed and new accounts are ordinary users.
+**Do this as soon as the site is up.** The first person to finish setup becomes the administrator, so create yours before opening the site to the internet. After that, setup is closed for good and new accounts are ordinary users.
 
 ## Settings
 
@@ -47,11 +48,27 @@ Edit `.env`, then run `docker compose up -d`.
 | `JWT_SECRET` | generated | Signs sessions. Changing it signs everyone out |
 | `EMAIL_AUTOCONFIRM` | `true` | `true`: accounts work without confirming the address. Set `false` on the internet |
 | `DISABLE_SIGNUP` | `false` | `true` stops new registrations |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_SENDER_NAME` | empty, port `587` | Mail server for confirmation emails and sign-in links. The sign-in link option appears once `SMTP_HOST` is set |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_SENDER_NAME` | empty, port `587` | Mail server for all email. Needs at least `SMTP_HOST` and `SMTP_FROM`. See [Email](#email) |
+| `REMINDER_TIME`, `REMINDER_TZ` | `09:00`, `UTC` | When daily reminders go out: 24-hour time, and a time zone name such as `America/New_York` |
+
+### Email
+
+Any SMTP server works. Set the `SMTP_*` values in `.env`, run `docker compose up -d`, then send yourself a test:
+
+```bash
+docker compose exec mailer node index.js --test you@example.com
+```
+
+Once `SMTP_HOST` is set, the app offers sign-in links, forgotten-password links and emailed roster invites, and athletes get a reminder 4 and 10 days after marking a pitch sent. Port 465 uses TLS from the start. On other ports the connection is upgraded to TLS, and the mailer refuses to send a password without it.
+
+- Reminders run once a day. If the machine was off at that time, they go out when it is back. If the mail server is down, they are retried every hour.
+- Turning email on later doesn't flood anyone: a day-10 reminder is dropped after day 20, and existing invites are emailed only when you ask.
+- An invite that can't be delivered is tried five times over about five hours, then shows **Email failed** on `/team`.
+- `docker compose logs mailer` shows counts and errors, never addresses. To send everything due right now: `docker compose exec mailer node index.js --now`.
 
 ### Putting it on the internet
 
-The defaults suit a trusted LAN: plain HTTP and unconfirmed email addresses. Before exposing it:
+The defaults suit a trusted LAN: plain HTTP and unconfirmed email addresses. Create the administrator first. Then, before exposing it:
 
 1. Put a TLS reverse proxy in front. With [Caddy](https://caddyserver.com) on the same host:
    ```
@@ -72,7 +89,7 @@ The defaults suit a trusted LAN: plain HTTP and unconfirmed email addresses. Bef
 | `/healthz` | `200` when the app can query the migrated database, otherwise `503`. Point monitoring here |
 | `/livez` | `200` when the web server is up |
 
-`docker compose ps` shows each service; `docker compose logs auth rest web` shows why one is failing.
+`docker compose ps` shows each service; `docker compose logs auth rest web mailer` shows why one is failing.
 
 ## Back up
 
@@ -99,7 +116,7 @@ Old dumps are not deleted for you.
 - Anything saved after the backup disappears from the app. The replaced database is kept as `pitchkit_replaced` until the next restore. To delete it sooner: `docker compose exec db dropdb -U postgres pitchkit_replaced`.
 - **On a new machine:** clone the same or a newer version, put your saved `.env` in place (or run `init.sh`; people then sign in again), run `docker compose up -d --build`, then restore.
 
-Test a restore on a spare machine before you need one.
+Test a restore on a spare machine before you need one. Leave `SMTP_HOST` empty there, or the copy will email your real athletes too.
 
 ## Upgrade
 
@@ -117,7 +134,7 @@ New database migrations run automatically, each in one transaction, and are neve
 
 ## Recover access
 
-A forgotten password: with SMTP set up, use the emailed sign-in link. Otherwise set a new one on the server. The prompts keep it out of your shell history:
+A forgotten password: with SMTP set up, use **Forgot your password?** on the sign-in page. Otherwise set a new one on the server. The prompts keep it out of your shell history:
 
 ```bash
 docker compose exec db psql -U postgres -d pitchkit
@@ -136,9 +153,7 @@ No administrator left: `insert into public.admins (user_id) select id from auth.
 
 ## Current limits
 
-- **No reminder emails.** The tracker shows day-4 and day-10 follow-up dates, but nothing is sent. The hosted version's sender needs Supabase and Resend.
 - **No billing.** Every feature is unlocked. Leave `billing_enabled` off, because the Stripe functions are not part of this stack.
-- **No forgotten-password page.** See "Recover access".
+- **Sign-in and password emails use the auth service's plain wording.** `SMTP_SENDER_NAME` sets the sender; your logo and colors are not in them.
 - **PostgreSQL only.** Access rules and plan limits live in Postgres functions and row-level security, so SQLite and MySQL would need a separate backend. An external Postgres server is untested.
-- **Fonts come from Google Fonts.** Offline, browsers use system fonts. Nothing else calls out.
 - The home page opens the pitch builder, not the hosted plan's landing page.

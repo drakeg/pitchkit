@@ -8,12 +8,14 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --test \"src/**/*.test.js\" \"supabase/functions/**/*.test.js\"",
+    "test": "node --test \"src/**/*.test.js\" \"supabase/functions/**/*.test.js\" \"selfhost/mailer/*.test.js\"",
     "test:db": "supabase/tests/run.sh",
     "stripe:setup": "node scripts/stripe-setup.mjs",
     "test:selfhost": "selfhost/smoke.sh"
   },
   "dependencies": {
+    "@fontsource/archivo": "^6.0.0",
+    "@fontsource/inter": "^6.0.0",
     "@supabase/supabase-js": "^2.120.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

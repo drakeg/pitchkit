@@ -19,7 +19,7 @@ sql -c 'drop database if exists pitchkit_restoring' -c 'create database pitchkit
 docker compose exec -T db pg_restore --exit-on-error -U postgres -d pitchkit_restoring < "$FILE" \
   || { sql -c 'drop database pitchkit_restoring'; echo "Restore failed; the current data is unchanged." >&2; exit 1; }
 
-docker compose stop web rest auth
+docker compose stop web mailer rest auth
 sql -c 'drop database if exists pitchkit_replaced with (force)'
 sql -c "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'pitchkit'" > /dev/null
 sql -1 -c 'alter database pitchkit rename to pitchkit_replaced' -c 'alter database pitchkit_restoring rename to pitchkit'

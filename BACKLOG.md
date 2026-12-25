@@ -27,14 +27,18 @@
 | P2 | Docker Compose (app + Postgres) self-host path | Sprint 5 | Done (Sprint 5 PR) |
 | P2 | Department branding (school name/logo/colors) | Sprint 5 | Done (Sprint 5 PR) |
 | P1 | Self-hosted reminder emails (SMTP sender + daily schedule in Compose) | Sprint 6 | Done (Sprint 6 PR) |
-| P2 | Self-hosted billing (run the Stripe functions in Compose) | Future | Backlog — every feature is unlocked without it |
+| P2 | Self-hosted billing (run the Stripe functions in Compose) | Sprint 7 | Done (Sprint 7 PR); a real Stripe test account run is open |
+| P1 | Postgres 19 for self-hosting, with a data upgrade (Renovate #18) | Sprint 7 | Done (Sprint 7 PR) |
+| P2 | Free department features for the administrator while billing is on | Future | Needs owner decision: today their own department needs a license too |
+| P2 | Daily re-sync with Stripe, for webhooks missed during a long outage | Future | Backlog |
+| P2 | Tracker table on phones scrolls the whole page sideways | Future | Backlog |
 | P2 | Install-wide branding for signed-out pages (login, setup) | Sprint 6 | Done (Sprint 6 PR) |
 | P2 | Forgotten-password page | Sprint 6 | Done (Sprint 6 PR) |
 | P1 | First-run setup without a token | Sprint 6 | Done (Sprint 6 PR) |
-| P2 | Site branding in sign-in and password emails (GoTrue templates) | Future | Backlog |
+| P2 | Site branding in sign-in and password emails (GoTrue templates) | Sprint 7 | Done for self-hosting (Sprint 7 PR); hosted Supabase templates are set in its dashboard |
 | P2 | Bundle fonts instead of loading Google Fonts | Sprint 6 | Done (Sprint 6 PR) |
 | P2 | Business discovery near campus (map/search) instead of manual entry | Future | Backlog |
-| P2 | Pitch templates per business category (pizza, gym, car wash, dentist…) | Future | Backlog |
+| P2 | Pitch templates per business category (pizza, gym, car wash, dentist…) | Sprint 7 | Done (Sprint 7 PR) |
 
 ## Parallel commercial workstream (never blocks development)
 

@@ -36,13 +36,23 @@ export function usePlan(session) {
   return [plan, refresh]
 }
 
-// Asks the billing function for a Stripe-hosted page and goes there.
-export async function goToBilling(body) {
+async function billing(body) {
   const { data, error } = await supabase.functions.invoke('billing', { body })
   if (error) {
     let msg
     try { msg = (await error.context.json()).error } catch { /* network error or non-JSON */ }
-    throw new Error(msg || 'Could not open billing. Please try again.')
+    throw new Error(msg || 'Could not reach billing. Please try again.')
   }
-  window.location.href = data.url
+  return data
 }
+
+// Asks the billing function for a Stripe-hosted page and goes there.
+export async function goToBilling(body) {
+  window.location.href = (await billing(body)).url
+}
+
+// What this site charges, straight from Stripe. null = unknown: Stripe's page shows the price.
+export const getPrices = () => billing({ action: 'prices' }).catch(() => null)
+
+// Administrator: 'settings' reads, 'enable' and 'disable' change. All answer with the settings.
+export const billingSettings = (action) => billing({ action })

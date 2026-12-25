@@ -8,7 +8,7 @@
 
 Local sponsor pitches for small-college athletes. PitchKit helps D2, D3, NAIA and JUCO athletes turn their profile into a clear, priced offer a nearby business can say yes to, then keeps them following up until the deal closes.
 
-**Status:** Sprint 6 — pitch builder, accounts, prospect tracker, Stripe test-mode billing, Team License rosters, department and site branding, and Docker Compose self-hosting with reminder emails (see [SPRINTS.md](SPRINTS.md)). The landing page at **https://pitchkit-topaz.vercel.app** still collects founding-user signups.
+**Status:** Sprint 7 — pitch builder with a template per business category, accounts, prospect tracker, Stripe test-mode billing, Team License rosters, department and site branding, and Docker Compose self-hosting with reminder emails (see [SPRINTS.md](SPRINTS.md)). The landing page at **https://pitchkit-topaz.vercel.app** still collects founding-user signups.
 
 ## Plans (as shown on the landing page)
 
@@ -31,6 +31,7 @@ Local sponsor pitches for small-college athletes. PitchKit helps D2, D3, NAIA an
 
 - `/app` — athlete profile + business form → priced pitch, deliverables and a day-4/day-10 follow-up plan; copy as text or save for a share link
 - `/p/<id>` — public pitch page; the id is 128 random bits and pitches can only be read by exact id (`get_pitch` RPC), never listed
+- Each business category has its own subject, angle, offer, deliverables and follow-up in `src/pitch/templates.js`.
 - Generation runs through `src/pitch/generate.js`. The built-in `template` provider needs no external service; set `VITE_PITCH_PROVIDER` to choose another registered provider. AI providers must run server-side so no key reaches the browser.
 - Static hosts must rewrite unknown paths to `index.html` (see `vercel.json`).
 
@@ -99,7 +100,9 @@ A failed payment (`past_due`) keeps access while Stripe retries the card. When a
    supabase functions deploy billing --no-verify-jwt
    supabase functions deploy stripe-webhook --no-verify-jwt
    ```
-3. In the SQL editor: `update private.app_settings set billing_enabled = true;` (set it back to `false` to unlock everything again).
+3. On `/admin`, choose **Turn billing on**. It checks the key, prices and webhook secret first. Turn it off there to unlock everything again.
+
+   Self-hosted installs use `./selfhost/stripe-setup.sh` instead of steps 1 and 2 ([guide](SELF_HOSTING.md#charge-for-plans)).
 4. Buy with card `4242 4242 4242 4242` at `/billing`.
 
 | Function secret | Required | Purpose |
@@ -122,7 +125,7 @@ On `/team`, the Team License owner sets a school name, logo and two colors. They
 
 ## Site branding (Sprint 6)
 
-On `/admin`, the administrator sets a name, logo and colors for the whole install. They show on signed-out pages, in the app, on shared pitches and in reminder footers wherever no department branding applies. The hosted landing page keeps the PitchKit brand.
+On `/admin`, the administrator sets a name, logo and colors for the whole install. They show on signed-out pages, in the app, on shared pitches, in reminder footers and, on self-hosted installs, in sign-in and password emails wherever no department branding applies. The hosted landing page keeps the PitchKit brand.
 
 ## Self-hosting
 
@@ -180,11 +183,11 @@ vercel --prod
 
 ## Testing
 
-CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs lint, unit tests and the build, `npm run test:db` on Postgres 15 and 17, and `npm run test:selfhost` on pushes to `main` and on PRs.
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs lint, unit tests and the build, `npm run test:db` on Postgres 15, 17 and 19, and `npm run test:selfhost` on pushes to `main` and on PRs.
 
 `npm run test:db` applies every migration to a throwaway local Postgres (15+; set `PGHOST`/`PGPORT`, user `postgres`) with a small Supabase stub, then tests first-run setup (repeat, 12-way concurrent claim, upgrade re-run), tracker RLS, day-4/day-10 reminder scheduling, `create_pitch` rate limits, plan gating, and the purchase, upgrade, cancel and roster invite flows, branding, the invite email queue and the health check (needs `npm ci`; Stripe is simulated in memory).
 
-`npm run test:selfhost` builds the Compose stack in a clean checkout and checks install, first-run setup, branding, email confirmation, password links, invites, reminders, backup and restore, restarts and a database outage (needs Docker, `curl` and `jq`).
+`npm run test:selfhost` builds the Compose stack in a clean checkout and checks install, first-run setup, branding, email confirmation, password links, invites, reminders, backup and restore, restarts, a database outage, billing guards and the Postgres 17 to 19 upgrade (needs Docker, `curl` and `jq`).
 
 Landing-page signup is verified manually by submitting a `pitchkit-test+<date>@example.com` address and checking the `leads` table.
 

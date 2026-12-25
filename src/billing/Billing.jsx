@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import Shell from '../auth/Shell'
 import { useSession } from '../auth/session'
-import { PLAN_LABELS, planSummary } from './model'
-import { goToBilling, usePlan } from './store'
+import { PLAN_LABELS, planSummary, priceText } from './model'
+import { getPrices, goToBilling, usePlan } from './store'
 
 const params = new URLSearchParams(window.location.search)
 
@@ -20,6 +20,15 @@ export default function Billing() {
   }, [session])
 
   const userId = session?.user.id
+  const [prices, setPrices] = useState(null)
+  const selling = !!userId && plan?.billing_enabled === true
+  useEffect(() => {
+    if (!selling) return
+    let live = true
+    getPrices().then((p) => live && setPrices(p))
+    return () => { live = false }
+  }, [selling])
+  const priced = (label, p) => [label, priceText(p)].filter(Boolean).join(': ')
   useEffect(() => {
     if (!waiting || !userId) return
     let tries = 0
@@ -66,16 +75,16 @@ export default function Billing() {
 
           {!waiting && !own && !unpaid && plan.plan === 'free' && (
             <section className="card stack">
-              <h2 className="h3">Athlete Pro: $15 a month</h2>
+              <h2 className="h3">{priced('Athlete Pro', prices?.pro)}</h2>
               <ul><li>Unlimited pitches, every business category</li><li>Prospect tracker with day-4 and day-10 reminders</li><li>PDF export</li></ul>
               <button className="btn btn-primary" disabled={!!busy} onClick={() => go('pro', { action: 'checkout', plan: 'pro' })}>{busy === 'pro' ? 'Opening checkout…' : 'Upgrade to Athlete Pro'}</button>
-              <p className="small">Cancel anytime. You keep access until the end of the month you paid for.</p>
+              <p className="small">Cancel anytime. You keep access until the end of the period you paid for.</p>
             </section>
           )}
 
           {!waiting && own !== 'team' && !unpaid && plan.team?.role !== 'athlete' && (
             <form className="card stack" onSubmit={(e) => { e.preventDefault(); go('team', { action: 'checkout', plan: 'team', team_name: teamName }) }}>
-              <h2 className="h3">Team License: $2,500 a year</h2>
+              <h2 className="h3">{priced('Team License', prices?.team)}</h2>
               <p>For athletic departments. Every athlete on your roster gets Athlete Pro, with no per-athlete fee.</p>
               {own === 'pro' && <p className="small">Your Athlete Pro plan will stop renewing once the Team License starts.</p>}
               <label className="field"><span>School or team name</span><input required maxLength={120} value={teamName} onChange={(e) => setTeamName(e.target.value)} /></label>

@@ -18,6 +18,7 @@ server {
   # Variables make nginx re-resolve the names after a container is recreated.
   set $auth_upstream ${AUTH_UPSTREAM};
   set $rest_upstream ${REST_UPSTREAM};
+  set $functions_upstream ${FUNCTIONS_UPSTREAM};
 
   add_header X-Content-Type-Options nosniff always;
   add_header Referrer-Policy strict-origin-when-cross-origin always;
@@ -70,6 +71,21 @@ server {
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header Authorization $api_authorization;
+  }
+
+  # Only these three paths of the functions service are public.
+  location = /functions/v1/billing {
+    rewrite ^ /billing break;
+    proxy_pass http://$functions_upstream;
+  }
+  location = /functions/v1/stripe-webhook {
+    rewrite ^ /stripe-webhook break;
+    proxy_pass http://$functions_upstream;
+  }
+  location ^~ /functions/ { return 404; }
+  location = /brand/logo {
+    rewrite ^ /logo break;
+    proxy_pass http://$functions_upstream;
   }
 
   location ^~ /assets/ {

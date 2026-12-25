@@ -118,3 +118,20 @@ Sprints run sequentially; scope and dates adjust to capacity. Each sprint record
 **Acceptance:** From a clean checkout with SMTP set, invites, password links and due reminders arrive once each; a mail outage loses nothing; signed-out pages show the site's branding.
 
 **Outcome (PR):** Unit and database tests cover the schedule, mail failures, invite queue and permissions. Setup, branding, invites, password reset and reminders were run in a browser against the real auth and API servers with a local mail server. `npm run test:selfhost` covers the same in Compose. Not yet run: a commercial SMTP provider and the hosted Supabase project (paused as of 2026-12-25).
+
+## Sprint 7 — Category templates, branded account emails and self-hosted billing
+
+**Goal:** Pitches read as if written for that kind of business, and a self-hosted operator can sell plans under their own name.
+
+- [x] Pitch template per business category (14): own subject, angle, offer, deliverables, trade option and follow-up
+- [x] Site name, logo and colors in self-hosted sign-in, confirmation and password emails, with plain ones as fallback
+- [x] Self-hosted billing: `functions` service, `selfhost/stripe-setup.sh`, own prices
+- [x] Billing on/off switch on `/admin`, refused until Stripe is set up correctly (hosted and self-hosted)
+- [x] Plan prices on `/billing` read from Stripe
+- [x] Postgres 19 for self-hosting, with `selfhost/upgrade-db.sh` for existing installs (replaces Renovate #18)
+- [ ] Apply migration `20261225190000_billing_admin.sql` to the hosted Supabase project and redeploy `billing` (owner, after the Sprint 6 step)
+- [ ] Self-hosted purchase, cancel and portal against a real Stripe test account (owner)
+
+**Acceptance:** Every category gives a distinct, complete pitch; account emails show the site's branding; billing can't be turned on without a working Stripe setup; a Postgres 17 install upgrades with its data.
+
+**Outcome (PR):** Unit and database tests pass on Postgres 19. Branded emails, the billing switch, a purchase and its webhook were run in a browser against the real auth and API servers, with an in-memory Stripe. `npm run test:selfhost` covers the service, its guards and the 17 to 19 upgrade in Compose. Not yet run: a real Stripe account, and the hosted Supabase project.

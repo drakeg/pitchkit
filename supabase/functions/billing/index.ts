@@ -15,7 +15,6 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
   if (req.method !== 'POST') return json(405, { error: 'POST only.' })
   const cfg = readConfig((k: string) => Deno.env.get(k))
-  if ('error' in cfg) return json(503, { error: cfg.error })
 
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
   const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '')
@@ -24,7 +23,7 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json().catch(() => null)
-    const res = await handleBilling(body, data.user, { stripe: new Stripe(cfg.secretKey), db, cfg })
+    const res = await handleBilling(body, data.user, { stripe: 'error' in cfg ? null : new Stripe(cfg.secretKey), db, cfg })
     return json(res.status, res.body)
   } catch (e) {
     console.error('billing error', (e as { type?: string }).type ?? '', (e as { code?: string }).code ?? (e as Error).message)

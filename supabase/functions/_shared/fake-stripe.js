@@ -6,6 +6,11 @@ export function fakeStripe() {
   const event = (type, object) => ({ id: `evt_${++n}`, type, data: { object: structuredClone(object) } })
   return {
     state,
+    prices: { retrieve: async (id) => {
+      const p = { price_pro: [1500, 'month'], price_team: [250000, 'year'] }[id]
+      if (!p) throw new Error('No such price')
+      return { id, active: true, currency: 'usd', unit_amount: p[0], recurring: { interval: p[1] } }
+    } },
     customers: { create: async (p, o) => (byKey[o?.idempotencyKey] ??= (state.customers.push({ id: `cus_${++n}`, ...p }), state.customers.at(-1))) },
     checkout: { sessions: {
       list: async ({ customer, status }) => ({ data: state.sessions.filter((s) => s.customer === customer && s.status === status) }),

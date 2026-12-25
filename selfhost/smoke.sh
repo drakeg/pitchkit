@@ -63,8 +63,20 @@ eq "$(rpc set_site_branding '{"p_name":"Nope","p_logo":null,"p_primary":null,"p_
 rpc set_site_branding '{"p_name":"City Sports","p_logo":null,"p_primary":"#0000aa","p_secondary":null}' "$ADMIN" >/dev/null
 eq "$(rpc site_info '{}' | jq -r .brand.name)" "City Sports" "site branding when signed out"
 
+step "billing and branded email service, before Stripe is set up"
+bill() { curl -s "$URL/functions/v1/billing" -H "Authorization: Bearer $2" -d "{\"action\":\"$1\"}"; }
+eq "$(status "$URL/functions/v1/billing" -d '{"action":"settings"}')" 401 "billing needs a sign-in"
+eq "$(bill settings "$LATE" | jq -r .error)" "Only the administrator can change this." "billing settings are for the administrator"
+eq "$(bill settings "$ADMIN" | jq -c '[.enabled, .ready]')" '[false,false]' "billing starts off"
+eq "$(bill enable "$ADMIN" | jq -r .error)" "Billing is not configured yet." "billing can't be turned on without Stripe"
+eq "$(status "$URL/functions/v1/stripe-webhook" -d '{}')" 503 "webhook without Stripe"
+eq "$(status "$URL/functions/v1/health")" 404 "internal paths stay internal"
+eq "$(status "$URL/brand/logo")" 404 "no logo yet"
+rpc set_site_branding '{"p_name":"City Sports","p_logo":"data:image/png;base64,iVBORw0KGgo=","p_primary":"#0000aa","p_secondary":null}' "$ADMIN" >/dev/null
+eq "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$URL/brand/logo")" "200 image/png" "site logo for emails"
+
 step "closed doors"
-for f in due_reminders claim_invite_emails; do
+for f in due_reminders claim_invite_emails billing_settings set_billing_enabled; do
   eq "$(status "$URL/rest/v1/rpc/$f" -H 'Content-Type: application/json' -d '{}')" 401 "anonymous call of $f"
 done
 for t in leads pitches teams subscriptions; do
@@ -110,6 +122,7 @@ mail_has() { # <recipient> <text>: waits for a message to <recipient> containing
   done; fail "no email to $1 with '$2'"
 }
 auth "recover?redirect_to=$URL/reset" '{"email":"admin@smoke.test"}' >/dev/null
+mail_has admin@smoke.test "City Sports" >/dev/null # the site's name, from the branded template
 LINK=$(mail_has admin@smoke.test "$URL/auth/v1/verify" | grep -Eo "$URL/auth/v1/verify[^ )]+" | head -1)
 curl -s -o /dev/null -w '%{redirect_url}' "$LINK" | grep -q "^$URL/reset#.*access_token=" || fail "password link must open /reset"
 rpc invite_athletes '{"p_emails":["zoe@smoke.test"]}' "$ADMIN" >/dev/null
@@ -146,5 +159,41 @@ docker compose stop db
 eq "$(status $URL/healthz)" 503 "health without a database"
 eq "$(status $URL/livez)" 200 "liveness without a database"
 docker compose start db
+wait_healthy
+
+step "Stripe settings reach the billing service"
+cat >> .env <<'ENV'
+STRIPE_SECRET_KEY=sk_live_smoke
+STRIPE_WEBHOOK_SECRET=whsec_smoke
+STRIPE_PRICE_PRO=price_a
+STRIPE_PRICE_TEAM=price_b
+ENV
+docker compose up -d --wait functions
+ADMIN=$(auth 'token?grant_type=password' '{"email":"admin@smoke.test","password":"new-password-3"}' | jq -r .access_token)
+eq "$(bill settings "$ADMIN" | jq -r .problem)" "Billing is in test mode only." "a live key needs an explicit opt-in"
+sed -i.bak 's/sk_live_smoke/sk_test_smoke/' .env && rm .env.bak
+docker compose up -d --wait functions
+eq "$(bill settings "$ADMIN" | jq -c '[.ready, .live]')" '[true,false]' "test key accepted"
+eq "$(status "$URL/functions/v1/stripe-webhook" -H 'stripe-signature: t=1,v1=00' -d '{}')" 400 "forged webhook"
+! echo sk_test_x | ./selfhost/stripe-setup.sh 2>/dev/null || fail "Stripe setup must refuse a plain http address"
+
+step "upgrade an install that runs Postgres 17"
+docker compose down -v
+cat > "$WORK/pg17.yaml" <<'YAML'
+services:
+  db:
+    image: postgres:17-alpine
+    volumes: !override ["db-data:/var/lib/postgresql/data"]
+YAML
+docker compose -f compose.yaml -f "$WORK/pg17.yaml" up -d
+wait_healthy
+psql_ -d pitchkit -c "insert into public.leads (email, source) values ('old@smoke.test', 'smoke')"
+docker compose down
+! docker compose up -d --wait db 2>/dev/null || fail "Postgres 19 must not start beside unconverted data"
+docker compose down
+./selfhost/upgrade-db.sh
+wait_healthy
+eq "$(psql_ -d pitchkit -c "select current_setting('server_version_num')::int / 10000 || ' ' || count(*) from public.leads")" "19 1" "data after the upgrade"
+./selfhost/upgrade-db.sh | grep -q 'Nothing to upgrade' || fail "a second upgrade run must do nothing"
 wait_healthy
 echo "SELF-HOST SMOKE TEST PASSED"

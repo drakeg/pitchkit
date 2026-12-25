@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { CATEGORIES, DIVISIONS, generatePitch, pitchAsText } from './generate'
+import { DIVISIONS, generatePitch, pitchAsText } from './generate'
+import { TEMPLATES } from './templates'
 import { savePitch } from './store'
 import { CopyButton, PitchBody } from './PitchBody'
 import PdfButton from './PdfButton'
@@ -98,8 +99,9 @@ export default function Generator() {
           <legend>The business</legend>
           <Field label="Business name"><input required {...b('name')} /></Field>
           <Field label="Category">
-            <select required {...b('category')}><option value="">Choose…</option>{Object.entries(CATEGORIES).map(([k, c]) => <option key={k} value={k}>{c.label}</option>)}</select>
+            <select required {...b('category')}><option value="">Choose…</option>{Object.entries(TEMPLATES).map(([k, c]) => <option key={k} value={k}>{c.label}</option>)}</select>
           </Field>
+          {TEMPLATES[business.category] && <p className="small form-note" role="status">This pitch leads with {TEMPLATES[business.category].angle}.</p>}
           <Field label="Town or neighborhood (optional)"><input {...b('location')} /></Field>
           <Field label="Owner or manager's first name (optional)"><input {...b('contact')} /></Field>
         </fieldset>

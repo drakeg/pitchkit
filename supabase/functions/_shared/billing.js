@@ -2,6 +2,7 @@
 // `stripe` is a Stripe SDK client, `db` anything with supabase-js style rpc().
 
 const PLANS = ['pro', 'team']
+const TEST_KEY = /^(sk|rk)_test_/
 
 export function readConfig(get) {
   const cfg = {
@@ -13,7 +14,7 @@ export function readConfig(get) {
   }
   if (!cfg.secretKey || !cfg.prices.pro || !cfg.prices.team) return { error: 'Billing is not configured yet.' }
   // Real charges need an explicit opt-in on top of a live key.
-  if (!/^(sk|rk)_test_/.test(cfg.secretKey) && get('STRIPE_ALLOW_LIVE') !== 'true') {
+  if (!TEST_KEY.test(cfg.secretKey) && get('STRIPE_ALLOW_LIVE') !== 'true') {
     return { error: 'Billing is in test mode only.' }
   }
   return cfg
@@ -35,8 +36,37 @@ async function customerFor(user, ctx, { stripe, db }) {
   return rpc(db, 'link_billing_customer', { p_user_id: user.id, p_customer_id: customer.id })
 }
 
-// body: { action: 'checkout', plan, team_name? } | { action: 'portal' }
+// Administrator only: see whether Stripe is ready, and turn billing on or off.
+async function handleSettings(action, user, { stripe, db, cfg }) {
+  const now = await rpc(db, 'billing_settings', { p_user_id: user.id })
+  if (!now.is_admin) return reply(403, { error: 'Only the administrator can change this.' })
+  const problem = cfg.error ?? (cfg.webhookSecret ? null : 'STRIPE_WEBHOOK_SECRET is not set, so payments could not activate a plan.')
+  if (action === 'enable') {
+    if (problem) return reply(409, { error: problem })
+    // Proves the key works and both prices exist in the same Stripe mode.
+    let prices
+    try { prices = await loadPrices(stripe, cfg) } catch { return reply(409, { error: 'Stripe did not accept the key or the price ids.' }) }
+    if (PLANS.some((p) => !prices[p].usable)) return reply(409, { error: 'Both Stripe prices must be active and recurring.' })
+  }
+  if (action !== 'settings') await rpc(db, 'set_billing_enabled', { p_user_id: user.id, p_enabled: action === 'enable' })
+  return reply(200, {
+    enabled: action === 'settings' ? now.enabled : action === 'enable', ready: !problem, problem,
+    live: !cfg.error && !TEST_KEY.test(cfg.secretKey), unlicensed_teams: now.unlicensed_teams,
+  })
+}
+
+async function loadPrices(stripe, cfg) {
+  const [pro, team] = await Promise.all(PLANS.map((p) => stripe.prices.retrieve(cfg.prices[p])))
+  const view = (p) => ({ amount: p.unit_amount, currency: p.currency, interval: p.recurring?.interval ?? null, usable: Boolean(p.active && p.recurring) })
+  return { pro: view(pro), team: view(team) }
+}
+
+// body: { action: 'checkout', plan, team_name? } | { action: 'portal' | 'prices' | 'settings' | 'enable' | 'disable' }
+// `cfg` may be { error }: then only the administrator's settings answer, and `stripe` is unused.
 export async function handleBilling(body, user, { stripe, db, cfg }) {
+  if (['settings', 'enable', 'disable'].includes(body?.action)) return handleSettings(body.action, user, { stripe, db, cfg })
+  if (cfg.error) return reply(503, { error: cfg.error })
+  if (body?.action === 'prices') return reply(200, await loadPrices(stripe, cfg))
   const ctx = await rpc(db, 'billing_context', { p_user_id: user.id })
 
   if (body?.action === 'portal') {

@@ -10,6 +10,13 @@ export function saveGate(plan, signedIn) {
   return plan.pitch_limit !== null && plan.pitches_used >= plan.pitch_limit ? 'upgrade' : 'ok'
 }
 
+// "$15 a month" from what Stripe returns, or null when it isn't known.
+export function priceText(p) {
+  if (!p?.usable || !Number.isInteger(p.amount)) return null
+  const f = new Intl.NumberFormat('en-US', { style: 'currency', currency: p.currency, trailingZeroDisplay: 'stripIfInteger' })
+  return `${f.format(p.amount / 10 ** f.resolvedOptions().maximumFractionDigits)} a ${p.interval}`
+}
+
 const day = (iso) => new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
 
 export function planSummary(plan) {

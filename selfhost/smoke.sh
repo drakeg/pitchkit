@@ -199,7 +199,8 @@ docker compose down
 # Break it after the switch to 19: the old database must come back untouched.
 cp selfhost/restore.sh "$WORK/restore.sh"
 printf '#!/bin/sh\ndocker compose up -d --wait db\nexit 1\n' > selfhost/restore.sh
-! ./selfhost/upgrade-db.sh || fail "a failed restore must fail the upgrade"
+! ./selfhost/upgrade-db.sh > "$WORK/upgrade.log" 2>&1 || fail "a failed restore must fail the upgrade"
+grep -q '^Upgrade failed' "$WORK/upgrade.log" || { cat "$WORK/upgrade.log"; fail "the upgrade stopped before the switch"; }
 cp "$WORK/restore.sh" selfhost/restore.sh
 docker compose -f compose.yaml -f "$WORK/pg17.yaml" up -d
 wait_healthy

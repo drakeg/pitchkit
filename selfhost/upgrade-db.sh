@@ -16,7 +16,8 @@ OLD=$(in_volume 'cat /v/PG_VERSION 2>/dev/null || true')
 [ -n "$OLD" ] || { echo "The database is already in the new layout. Nothing to upgrade."; exit 0; }
 in_volume "[ ! -e /v/old-$OLD ]" || { echo "The volume already has old-$OLD/ from an earlier run. Move it away first." >&2; exit 1; }
 NEW=$(in_volume 'echo "$PG_MAJOR"')
-[[ $NEW =~ ^[0-9]+$ ]] && in_volume "[ ! -e /v/$NEW ]" || { echo "Unexpected files in the volume; nothing changed." >&2; exit 1; }
+# Starting the new version too early leaves empty folders behind; anything more is someone's data.
+[[ $NEW =~ ^[0-9]+$ ]] && in_volume "[ -z \"\$(find /v/$NEW -type f 2>/dev/null | head -1)\" ] && rm -rf /v/$NEW" || { echo "Unexpected files in the volume; nothing changed." >&2; exit 1; }
 echo "Upgrading Postgres $OLD to ${IMAGE#*:}"
 
 # Everything that can be slow or fail on the network happens while the site is still up.

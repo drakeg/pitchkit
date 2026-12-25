@@ -80,7 +80,7 @@ step "backup and restore"
 DUMP=$(./selfhost/backup.sh "$WORK")
 rpc set_team_branding '{"p_school_name":"Changed","p_logo":null,"p_primary":null,"p_secondary":null}' "$ADMIN" >/dev/null
 psql_ -d pitchkit -c 'delete from auth.users'
-eq "$(brand)" null "data is gone"
+eq "$(brand)" "City Sports" "department data is gone, site branding remains"
 echo junk > "$WORK/bad.dump"
 ! ./selfhost/restore.sh "$WORK/bad.dump" --yes 2>/dev/null || fail "accepted a bad backup"
 eq "$(status $URL/healthz)" 200 "bad backup must not take the app down"

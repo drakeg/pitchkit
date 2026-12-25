@@ -190,13 +190,25 @@ services:
 YAML
 docker compose -f compose.yaml -f "$WORK/pg17.yaml" up -d
 wait_healthy
-psql_ -d pitchkit -c "insert into public.leads (email, source) values ('old@smoke.test', 'smoke')"
+OLD=$(rpc create_pitch "$PITCH" | jq -r .)
+old_pitch() { rpc get_pitch "{\"p_slug\":\"$OLD\"}" | jq -r .pitch.ask.amount; }
+eq "$(old_pitch)" 100 "pitch saved on 17"
 docker compose down
 ! docker compose up -d --wait db 2>/dev/null || fail "Postgres 19 must not start beside unconverted data"
 docker compose down
+# Break it after the switch to 19: the old database must come back untouched.
+cp selfhost/restore.sh "$WORK/restore.sh"
+printf '#!/bin/sh\ndocker compose up -d --wait db\nexit 1\n' > selfhost/restore.sh
+! ./selfhost/upgrade-db.sh || fail "a failed restore must fail the upgrade"
+cp "$WORK/restore.sh" selfhost/restore.sh
+docker compose -f compose.yaml -f "$WORK/pg17.yaml" up -d
+wait_healthy
+eq "$(old_pitch)" 100 "data after a failed upgrade"
+docker compose down
 ./selfhost/upgrade-db.sh
 wait_healthy
-eq "$(psql_ -d pitchkit -c "select current_setting('server_version_num')::int / 10000 || ' ' || count(*) from public.leads")" "19 1" "data after the upgrade"
+eq "$(psql_ -d pitchkit -c "select current_setting('server_version_num')::int / 10000")" 19 "version after the upgrade"
+eq "$(old_pitch)" 100 "data after the upgrade"
 ./selfhost/upgrade-db.sh | grep -q 'Nothing to upgrade' || fail "a second upgrade run must do nothing"
 wait_healthy
 echo "SELF-HOST SMOKE TEST PASSED"

@@ -76,9 +76,12 @@ rpc set_site_branding '{"p_name":"City Sports","p_logo":"data:image/png;base64,i
 eq "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$URL/brand/logo")" "200 image/png" "site logo for emails"
 
 step "closed doors"
-for f in due_reminders claim_invite_emails billing_settings set_billing_enabled; do
+for f in due_reminders claim_invite_emails; do
   eq "$(status "$URL/rest/v1/rpc/$f" -H 'Content-Type: application/json' -d '{}')" 401 "anonymous call of $f"
 done
+NOBODY='"p_user_id":"00000000-0000-0000-0000-000000000000"'
+eq "$(status "$URL/rest/v1/rpc/billing_settings" -H 'Content-Type: application/json' -d "{$NOBODY}")" 401 "anonymous call of billing_settings"
+eq "$(rpc set_billing_enabled "{$NOBODY,\"p_enabled\":true}" "$ADMIN" | jq -r .code)" 42501 "billing switch straight from a browser"
 for t in leads pitches teams subscriptions; do
   eq "$(status "$URL/rest/v1/$t" -H 'apikey: self-hosted' -H 'Authorization: Bearer self-hosted')" 401 "anonymous read of $t"
 done

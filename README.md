@@ -8,7 +8,7 @@
 
 Local sponsor pitches for small-college athletes. PitchKit helps D2, D3, NAIA and JUCO athletes turn their profile into a clear, priced offer a nearby business can say yes to, then keeps them following up until the deal closes.
 
-**Status:** Sprint 5 — pitch builder, accounts, prospect tracker, Stripe test-mode billing, Team License rosters with department branding, and Docker Compose self-hosting (see [SPRINTS.md](SPRINTS.md)). The landing page at **https://pitchkit-topaz.vercel.app** still collects founding-user signups.
+**Status:** Sprint 6 — pitch builder, accounts, prospect tracker, Stripe test-mode billing, Team License rosters, department and site branding, and Docker Compose self-hosting with reminder emails (see [SPRINTS.md](SPRINTS.md)). The landing page at **https://pitchkit-topaz.vercel.app** still collects founding-user signups.
 
 ## Plans (as shown on the landing page)
 
@@ -43,17 +43,22 @@ Local sponsor pitches for small-college athletes. PitchKit helps D2, D3, NAIA an
 
 ### First-run administrator setup
 
-A fresh database (no row in `public.admins`) holds a one-time setup token generated inside the database; no default credentials ship.
+A fresh database has no administrator and ships no default credentials.
 
-1. Open `/setup`, create the administrator account (or sign in), and return to `/setup`.
-2. In the Supabase SQL editor run `select token from private.bootstrap_token;` and paste the token.
-3. The token is deleted in the same statement that creates the admin, so concurrent attempts produce exactly one admin and setup closes for good. Later sign-ups are ordinary users.
+1. Open `/setup` right after deploying and create the administrator account (or sign in and confirm). There is no token or code. A self-hosted install opens this page by itself.
+2. The first person to finish becomes the administrator and setup closes in the same statement, so concurrent attempts produce exactly one. Later sign-ups are ordinary users.
 
-Re-running migrations or redeploying never issues a new token once an admin exists. **Recovery** (lost admin): as the database owner run `insert into public.admins (user_id) select id from auth.users where email = 'you@example.com';`, or to reopen setup: `delete from public.admins; insert into private.bootstrap_token default values;`.
+**Do it before sharing the address**, because until then anyone who opens `/setup` can claim the site. Re-running migrations, redeploying or removing the administrator never reopens setup. **Recovery** (lost admin): as the database owner run `insert into public.admins (user_id) select id from auth.users where email = 'you@example.com';`, or to reopen setup: `delete from public.admins; insert into private.bootstrap_token default values;`.
+
+### Forgotten password
+
+`/forgot` emails a link that opens `/reset`, where the person sets a new password. Their other devices are signed out. On Supabase, allow `https://<your-site>/**` under Auth → URL Configuration.
 
 ### Reminders
 
-When a prospect is marked **Sent**, the athlete gets a follow-up email on day 4 and day 10 (day 4 is skipped if it is already past day 10; *Yes*/*No* stops reminders). Due rows come from `due_reminders()`; the edge function `supabase/functions/send-reminders` sends them and records each with `mark_reminder_sent()`.
+When a prospect is marked **Sent**, the athlete gets a follow-up email on day 4 and day 10 (day 4 is skipped once day 10 has come, day 10 is dropped after day 20; *Yes*/*No* stops reminders). Due rows come from `due_reminders()`; the edge function `supabase/functions/send-reminders` (hosted) or the `mailer` service over SMTP ([self-hosted](SELF_HOSTING.md#email)) sends them and records each with `mark_reminder_sent()`.
+
+For the hosted function:
 
 - Secrets: `CRON_SECRET` (required), `SITE_URL`, and `RESEND_API_KEY` + `REMINDER_FROM`. Without the Resend pair the function runs in **dry-run mode** (reports counts, sends and marks nothing).
 - Deploy: `supabase functions deploy send-reminders --no-verify-jwt` (the function checks `x-cron-secret` itself).
@@ -115,6 +120,10 @@ On `/team`, the Team License owner sets a school name, logo and two colors. They
 - Button text switches between black and white so it stays readable on any color.
 - While billing is off there is no purchase to create a team, so the administrator creates one on `/team`. If billing is turned on later, that team needs a license.
 
+## Site branding (Sprint 6)
+
+On `/admin`, the administrator sets a name, logo and colors for the whole install. They show on signed-out pages, in the app, on shared pitches and in reminder footers wherever no department branding applies. The hosted landing page keeps the PitchKit brand.
+
 ## Self-hosting
 
 Run the whole app on your own machine with Docker, without Vercel or Supabase accounts:
@@ -173,9 +182,9 @@ vercel --prod
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs lint, unit tests and the build, `npm run test:db` on Postgres 15 and 17, and `npm run test:selfhost` on pushes to `main` and on PRs.
 
-`npm run test:db` applies every migration to a throwaway local Postgres (15+; set `PGHOST`/`PGPORT`, user `postgres`) with a small Supabase stub, then tests first-run setup (wrong token, repeat, 12-way concurrent claim, upgrade re-run), tracker RLS, day-4/day-10 reminder scheduling, `create_pitch` rate limits, plan gating, and the purchase, upgrade, cancel and roster invite flows, branding and the health check (needs `npm ci`; Stripe is simulated in memory).
+`npm run test:db` applies every migration to a throwaway local Postgres (15+; set `PGHOST`/`PGPORT`, user `postgres`) with a small Supabase stub, then tests first-run setup (repeat, 12-way concurrent claim, upgrade re-run), tracker RLS, day-4/day-10 reminder scheduling, `create_pitch` rate limits, plan gating, and the purchase, upgrade, cancel and roster invite flows, branding, the invite email queue and the health check (needs `npm ci`; Stripe is simulated in memory).
 
-`npm run test:selfhost` builds the Compose stack in a clean checkout and checks install, first-run setup, branding, email confirmation, backup and restore, restarts and a database outage (needs Docker, `curl` and `jq`).
+`npm run test:selfhost` builds the Compose stack in a clean checkout and checks install, first-run setup, branding, email confirmation, password links, invites, reminders, backup and restore, restarts and a database outage (needs Docker, `curl` and `jq`).
 
 Landing-page signup is verified manually by submitting a `pitchkit-test+<date>@example.com` address and checking the `leads` table.
 
@@ -184,5 +193,7 @@ Landing-page signup is verified manually by submitting a `pitchkit-test+<date>@e
 [SELF_HOSTING.md](SELF_HOSTING.md) · [SPRINTS.md](SPRINTS.md) · [BACKLOG.md](BACKLOG.md) · [AGENTS.md](AGENTS.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [RELEASES.md](RELEASES.md) · [SECURITY.md](SECURITY.md) · [DEPLOYMENT_PORTABILITY.md](DEPLOYMENT_PORTABILITY.md)
 
 ## License
+
+The bundled Archivo and Inter fonts are under the SIL Open Font License 1.1.
 
 [MIT](LICENSE) · Developed by Mad Mallard Solutions

@@ -9,7 +9,18 @@ COPY public public
 COPY src src
 RUN npm run build
 
-FROM nginx:1.31-alpine
+FROM node:26-alpine AS mailer
+WORKDIR /app/selfhost/mailer
+COPY selfhost/mailer/package.json selfhost/mailer/package-lock.json ./
+RUN npm ci
+COPY selfhost/mailer/*.js ./
+COPY supabase/functions/send-reminders/message.js /app/supabase/functions/send-reminders/
+USER node
+# The loop touches this file every minute and before each message.
+HEALTHCHECK --interval=60s --start-period=20s CMD [ -n "$(find /tmp/mailer-alive -mmin -5 2>/dev/null)" ]
+CMD ["node", "index.js"]
+
+FROM nginx:1.31-alpine AS web
 ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 TRUSTED_PROXY=127.0.0.1 SMTP_HOST=
 COPY selfhost/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html

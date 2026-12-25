@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End-to-end check of the Compose stack from an empty checkout: install, first-run
-# setup, pitches, branding, email links, backup/restore, restart and outage.
+# setup, pitches, branding, email links, invites, reminders, backup/restore, restart and outage.
 # Needs Docker, curl, jq. Refuses to run where a .env (a real install) exists.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -44,12 +44,11 @@ step "first-run setup"
 eq "$(rpc setup_status '{}' | jq .needs_setup)" true "needs setup"
 ADMIN=$(auth signup '{"email":"admin@smoke.test","password":"correct-horse-1"}' | jq -r .access_token)
 [ "$ADMIN" != null ] || fail "sign up"
-eq "$(rpc claim_admin '{"p_token":"wrong"}' "$ADMIN" | jq -r .code)" 42501 "wrong token"
-SETUP=$(./selfhost/setup-token.sh)
-eq "$(rpc claim_admin "{\"p_token\":\"$SETUP\"}" "$ADMIN")" true "claim"
+eq "$(status "$URL/rest/v1/rpc/claim_admin" -H 'Content-Type: application/json' -d '{}')" 401 "anonymous claim"
+eq "$(rpc claim_admin '{}' "$ADMIN")" true "claim"
 eq "$(rpc setup_status '{}' | jq .needs_setup)" false "setup closed"
-eq "$(rpc claim_admin "{\"p_token\":\"$SETUP\"}" "$ADMIN" | jq -r .code)" 42501 "second claim"
-! ./selfhost/setup-token.sh 2>/dev/null || fail "token still available"
+LATE=$(auth signup '{"email":"late@smoke.test","password":"correct-horse-9"}' | jq -r .access_token)
+eq "$(rpc claim_admin '{}' "$LATE" | jq -r .code)" 42501 "second claim"
 
 step "pitches and branding"
 ANON=$(rpc create_pitch "$PITCH" | jq -r .)
@@ -60,7 +59,14 @@ SLUG=$(rpc create_pitch "$PITCH" "$ADMIN" | jq -r .)
 brand() { rpc get_pitch "{\"p_slug\":\"$SLUG\"}" | jq -r .brand.name; }
 eq "$(brand)" "State Athletics" "branded pitch"
 
+eq "$(rpc set_site_branding '{"p_name":"Nope","p_logo":null,"p_primary":null,"p_secondary":null}' "$LATE" | jq -r .code)" 42501 "site branding is for the administrator"
+rpc set_site_branding '{"p_name":"City Sports","p_logo":null,"p_primary":"#0000aa","p_secondary":null}' "$ADMIN" >/dev/null
+eq "$(rpc site_info '{}' | jq -r .brand.name)" "City Sports" "site branding when signed out"
+
 step "closed doors"
+for f in due_reminders claim_invite_emails; do
+  eq "$(status "$URL/rest/v1/rpc/$f" -H 'Content-Type: application/json' -d '{}')" 401 "anonymous call of $f"
+done
 for t in leads pitches teams subscriptions; do
   eq "$(status "$URL/rest/v1/$t" -H 'apikey: self-hosted' -H 'Authorization: Bearer self-hosted')" 401 "anonymous read of $t"
 done
@@ -74,7 +80,7 @@ step "backup and restore"
 DUMP=$(./selfhost/backup.sh "$WORK")
 rpc set_team_branding '{"p_school_name":"Changed","p_logo":null,"p_primary":null,"p_secondary":null}' "$ADMIN" >/dev/null
 psql_ -d pitchkit -c 'delete from auth.users'
-eq "$(brand)" null "data is gone"
+eq "$(brand)" "City Sports" "department data is gone, site branding remains"
 echo junk > "$WORK/bad.dump"
 ! ./selfhost/restore.sh "$WORK/bad.dump" --yes 2>/dev/null || fail "accepted a bad backup"
 eq "$(status $URL/healthz)" 200 "bad backup must not take the app down"
@@ -96,6 +102,30 @@ for _ in $(seq 20); do
 done
 [ -n "${LINK:-}" ] || fail "no confirmation link at $URL in the email"
 curl -s -o /dev/null -w '%{redirect_url}' "$LINK" | grep -q "^$URL.*access_token=" || fail "confirmation link"
+
+step "password link, roster invites and reminders"
+mail_has() { # <recipient> <text>: waits for a message to <recipient> containing <text>, prints it
+  for _ in $(seq 20); do
+    M=$(docker compose exec -T web wget -qO- "http://mail:8025/view/latest.txt?query=to:$1" 2>/dev/null) && grep -q "$2" <<<"$M" && { echo "$M"; return; }; sleep 1
+  done; fail "no email to $1 with '$2'"
+}
+auth "recover?redirect_to=$URL/reset" '{"email":"admin@smoke.test"}' >/dev/null
+LINK=$(mail_has admin@smoke.test "$URL/auth/v1/verify" | grep -Eo "$URL/auth/v1/verify[^ )]+" | head -1)
+curl -s -o /dev/null -w '%{redirect_url}' "$LINK" | grep -q "^$URL/reset#.*access_token=" || fail "password link must open /reset"
+rpc invite_athletes '{"p_emails":["zoe@smoke.test"]}' "$ADMIN" >/dev/null
+ID=$(rpc team_overview '{}' "$ADMIN" | jq '.members[] | select(.email == "zoe@smoke.test") | .id')
+eq "$(rpc email_invites "{\"p_ids\":[$ID]}" "$ADMIN")" 1 "queue an invite"
+psql_ -d pitchkit <<'SQL'
+insert into public.prospects (user_id, business_name, status) select id, 'Smoke Cafe', 'sent' from auth.users where email = 'admin@smoke.test';
+set session_replication_role = replica; -- the trigger owns sent_at
+update public.prospects set sent_at = now() - interval '5 days';
+SQL
+docker compose exec -T mailer node index.js --now
+mail_has zoe@smoke.test "$URL/join/" >/dev/null
+mail_has admin@smoke.test "Smoke Cafe" >/dev/null
+eq "$(psql_ -d pitchkit -c "select count(*) from public.prospects where reminded_day4_at is not null")" 1 "reminder marked"
+eq "$(docker compose exec -T mailer node index.js --now | jq -c .)" '{"invites":{"sent":0,"failed":0},"reminders":{"due":0,"sent":0,"failed":0}}' "nothing is sent twice"
+docker compose logs mailer | grep -q 'mailer ready: reminders daily at 09:00 UTC' || fail "mailer schedule"
 
 step "operator password reset (SELF_HOSTING.md)"
 psql_ -d pitchkit <<'SQL'

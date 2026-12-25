@@ -5,6 +5,7 @@ import { CopyButton, PitchBody } from './PitchBody'
 import PdfButton from './PdfButton'
 import { BrandMark, Footer } from '../brand/Brand'
 import { brandVars } from '../brand/model'
+import { useSite } from '../brand/store'
 
 export default function PitchView({ slug }) {
   const [state, setState] = useState({ status: 'loading' })
@@ -16,12 +17,14 @@ export default function PitchView({ slug }) {
       .catch((e) => live && setState({ status: 'error', msg: e.message }))
     return () => { live = false }
   }, [slug, attempt])
-  const brand = state.data?.brand
+  const site = useSite()
+  // A loaded pitch already carries the site's branding when its owner has no department.
+  const brand = state.data ? state.data.brand : site?.brand
   const load = () => { setState({ status: 'loading' }); setAttempt((n) => n + 1) }
 
   return (
     <main className="wrap app-page" style={brandVars(brand)}>
-      {!brand && state.status !== 'loading' && <a href="/" className="brand no-print"><BrandMark /></a>}
+      {state.status !== 'loading' && !(state.data && (brand?.name || brand?.logo)) && <a href="/" className="brand no-print"><BrandMark brand={brand} /></a>}
       {state.status === 'loading' && <p role="status">Loading pitch…</p>}
       {state.status === 'missing' && <p>This pitch link isn't valid. Check the address and try again.</p>}
       {state.status === 'error' && <p role="alert">{state.msg} <button className="btn btn-secondary" onClick={load}>Retry</button></p>}

@@ -10,44 +10,36 @@ begin
   execute format('set role %I', p_role);
 end $$;
 
--- 1. Fresh install: setup is open and a token exists
+-- 1. Fresh install: setup is open
 do $$ begin
   assert (public.setup_status() ->> 'needs_setup')::boolean, 'fresh install should need setup';
-  assert (select count(*) from private.bootstrap_token) = 1, 'one bootstrap token';
+  assert (select count(*) from private.bootstrap_token) = 1, 'one open setup';
 end $$;
-select token as tok from private.bootstrap_token \gset
-select set_config('test.tok', :'tok', false);
 
--- 2. Anonymous callers cannot claim; a wrong token is rejected
+-- 2. Anonymous callers cannot claim
 select pg_temp.act_as('anon', null);
 do $$ begin
-  begin perform public.claim_admin('x'); raise exception 'anon claimed';
+  begin perform public.claim_admin(); raise exception 'anon claimed';
   exception when insufficient_privilege then null; end;
 end $$;
 reset role;
-select pg_temp.act_as('authenticated', '00000000-0000-0000-0000-00000000000b');
-do $$ begin
-  begin perform public.claim_admin(repeat('0', 48)); raise exception 'wrong token accepted';
-  exception when insufficient_privilege then null; end;
-end $$;
 
--- 3. Right token: user A becomes admin; setup closes; B cannot reuse it
-reset role;
+-- 3. User A becomes admin; setup closes; B cannot claim
 select pg_temp.act_as('authenticated', '00000000-0000-0000-0000-00000000000a');
-select public.claim_admin(:'tok') as claimed \gset
+select public.claim_admin() as claimed \gset
 reset role;
 select pg_temp.act_as('authenticated', '00000000-0000-0000-0000-00000000000b');
 \set QUIET on
 do $$ begin
-  begin perform public.claim_admin(current_setting('test.tok')); raise exception 'token reused';
-  exception when insufficient_privilege then null; when undefined_object then null; end;
+  begin perform public.claim_admin(); raise exception 'claimed twice';
+  exception when insufficient_privilege then null; end;
   assert not public.is_admin(), 'B must not be admin';
   assert not (public.setup_status() ->> 'needs_setup')::boolean, 'setup should be closed';
 end $$;
 reset role;
 do $$ begin
   assert (select count(*) from public.admins) = 1, 'exactly one admin';
-  assert (select count(*) from private.bootstrap_token) = 0, 'token consumed';
+  assert (select count(*) from private.bootstrap_token) = 0, 'setup row consumed';
   assert not exists (select 1 from public.admins where user_id = '00000000-0000-0000-0000-00000000000b');
 end $$;
 

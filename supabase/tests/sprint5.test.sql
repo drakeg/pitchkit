@@ -44,7 +44,7 @@ do $$ begin
   perform public.create_team('State');
   perform public.create_team('Again');
   assert public.team_overview() ->> 'name' = 'State', 'a second create keeps the first team';
-  assert public.my_brand() = '{"brand":null,"can_create_team":false}', 'no branding set yet';
+  assert public.my_brand() = '{"brand":null,"is_admin":true,"can_create_team":false}', 'no branding set yet';
   perform public.set_team_branding(' State Athletics ', '', '#00FF00', '');
   assert public.my_brand() -> 'brand' = '{"name":"State Athletics","logo":null,"primary":"#00ff00","secondary":null}';
   assert public.invite_athletes(array['ann@s5.test']) = 1;

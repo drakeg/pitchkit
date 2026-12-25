@@ -54,6 +54,7 @@ export default function Login() {
       </form>
       <p className="small">
         {mode !== 'signin' && <button className="linkish" onClick={() => setMode('signin')}>Sign in with password</button>}{' '}
+        {mode === 'signin' && <a href="/forgot">Forgot your password?</a>}{' '}
         {mode !== 'signup' && <button className="linkish" onClick={() => setMode('signup')}>Create an account</button>}{' '}
         {emailLinks && mode !== 'magic' && <button className="linkish" onClick={() => setMode('magic')}>Email me a link instead</button>}
       </p>

@@ -10,3 +10,12 @@ export function reminderEmail({ day, business_name, pitch_slug, brand }, siteUrl
   const lines = [nudge, link && `Your pitch: ${link}`, `Update your tracker: ${siteUrl}/tracker`, '', brand ? `${brand} · PitchKit` : 'PitchKit · Mad Mallard Solutions']
   return { subject, text: lines.filter((l) => l !== null && l !== undefined && l !== false).join('\n') }
 }
+
+export function inviteEmail({ team, token }, siteUrl) {
+  return {
+    subject: `Join ${team} on PitchKit`,
+    text: [`${team} has a PitchKit license that covers you: unlimited sponsor pitches, a prospect tracker and PDF export.`, '',
+      `Accept your invite: ${siteUrl}/join/${token}`, '',
+      'Sign in or create your account with this email address. If you were not expecting this, you can ignore it.'].join('\n'),
+  }
+}

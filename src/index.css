@@ -226,7 +226,7 @@ a { color: inherit; }
 
 /* Sprint 3: accounts, tracker, PDF export */
 .app-nav { display: flex; align-items: center; gap: var(--s4); flex-wrap: wrap; }
-.app-nav-links { display: flex; gap: var(--s4); margin-left: auto; align-items: center; }
+.app-nav-links { display: flex; gap: var(--s4); margin-left: auto; align-items: center; flex-wrap: wrap; row-gap: var(--s2); white-space: nowrap; }
 .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--text); text-decoration: underline; cursor: pointer; }
 .auth-form { display: grid; gap: var(--s3); max-width: 440px; }
 .tracker-add { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); align-items: end; }
@@ -253,6 +253,7 @@ ul.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--s2
 .app-nav.branded, .pitch-brand { padding-bottom: var(--s3); border-bottom: 4px solid var(--brand-stripe, var(--border)); }
 .pitch-brand { margin-bottom: var(--s4); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .brand-preview { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; padding: var(--s3); border: var(--bw) solid var(--border); border-bottom: 4px solid var(--brand-stripe, var(--border)); border-radius: var(--radius); }
+.check { display: flex; align-items: center; gap: var(--s2); }
 .color-field { display: flex; align-items: center; gap: var(--s2); }
 .color-field input { width: 48px; height: 36px; padding: 2px; border: var(--bw) solid var(--border); border-radius: var(--radius); background: var(--surface); }
 

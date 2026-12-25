@@ -63,11 +63,12 @@ reset role;
 do $$ declare r text; f regprocedure; begin
   foreach r in array array['anon', 'authenticated'] loop
     for f in select oid::regprocedure from pg_proc where pronamespace = 'public'::regnamespace
-      and proname in ('billing_context', 'link_billing_customer', 'sync_subscription', 'due_reminders', 'mark_reminder_sent') loop
+      and proname in ('billing_context', 'link_billing_customer', 'sync_subscription', 'due_reminders', 'mark_reminder_sent',
+        'reminder_brands', 'claim_invite_emails', 'finish_invite_email') loop
       assert not has_function_privilege(r, f, 'execute'), r || ' can run ' || f;
     end loop;
   end loop;
-  assert not has_function_privilege('anon', 'public.claim_admin(text)', 'execute');
+  assert not has_function_privilege('anon', 'public.claim_admin()', 'execute');
   assert (select bool_and(relrowsecurity) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'), 'RLS on every table';
 end $$;
 

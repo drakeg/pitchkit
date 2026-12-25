@@ -14,11 +14,12 @@ function ColorField({ label, value, fallback, onChange }) {
   )
 }
 
-export default function BrandingForm({ team, busy, onSave }) {
-  const [b, setB] = useState(team.branding)
+// `value` is { name, logo, primary, secondary }; `fallbackName` shows while the name is empty.
+export default function BrandingForm({ value, fallbackName, nameLabel, intro, busy, onSave }) {
+  const [b, setB] = useState(value)
   const [err, setErr] = useState('')
   const set = (patch) => { setErr(''); setB((old) => ({ ...old, ...patch })) }
-  const preview = { ...b, name: b.school_name?.trim() || team.name }
+  const preview = { ...b, name: b.name?.trim() || fallbackName }
 
   async function pick(e) {
     const file = e.target.files[0]
@@ -30,8 +31,8 @@ export default function BrandingForm({ team, busy, onSave }) {
   return (
     <form className="card stack" onSubmit={(e) => { e.preventDefault(); onSave(b) }}>
       <h2 className="h3">Branding</h2>
-      <p className="small">Shown to your athletes in the app and to businesses on the pitches your athletes share.</p>
-      <label className="field"><span>School or department name</span><input maxLength={120} placeholder={team.name} value={b.school_name ?? ''} onChange={(e) => set({ school_name: e.target.value })} /></label>
+      <p className="small">{intro}</p>
+      <label className="field"><span>{nameLabel}</span><input maxLength={120} placeholder={fallbackName} value={b.name ?? ''} onChange={(e) => set({ name: e.target.value })} /></label>
       <label className="field"><span>Logo (PNG or JPEG)</span><input type="file" accept="image/*" onChange={pick} /></label>
       {b.logo && <button type="button" className="linkish" onClick={() => set({ logo: null })}>Remove logo</button>}
       <ColorField label="Main color" value={b.primary} fallback={DEFAULTS.primary} onChange={(primary) => set({ primary })} />

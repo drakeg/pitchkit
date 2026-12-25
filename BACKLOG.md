@@ -23,14 +23,16 @@
 | P1 | Plan gating (Free 1 pitch; Pro/Team unlimited + tracker + PDF) | Sprint 4 | Done (Sprint 4 PR); off until billing is enabled |
 | P2 | Run `npm run test:db` in CI (Postgres service) | Sprint 5 | Done (Sprint 5 PR) |
 | P2 | Purchase orders / pay-by-invoice for Team License | Future | Backlog |
-| P2 | Roster invites sent by PitchKit (now: copy link or the admin's own email) | Future | Backlog — needs an email provider |
+| P2 | Roster invites sent by PitchKit | Sprint 6 | Done for self-hosting (Sprint 6 PR); hosted still uses copy link or the admin's own email until an email provider is approved |
 | P2 | Docker Compose (app + Postgres) self-host path | Sprint 5 | Done (Sprint 5 PR) |
 | P2 | Department branding (school name/logo/colors) | Sprint 5 | Done (Sprint 5 PR) |
-| P1 | Self-hosted reminder emails (SMTP sender + daily schedule in Compose) | Sprint 6 | Planned — the UI shows follow-up dates but promises no email until then |
+| P1 | Self-hosted reminder emails (SMTP sender + daily schedule in Compose) | Sprint 6 | Done (Sprint 6 PR) |
 | P2 | Self-hosted billing (run the Stripe functions in Compose) | Future | Backlog — every feature is unlocked without it |
-| P2 | Install-wide branding for signed-out pages (login, setup) | Future | Backlog |
-| P2 | Forgotten-password page (now: emailed sign-in link, or an operator reset) | Future | Backlog |
-| P2 | Bundle fonts instead of loading Google Fonts | Future | Backlog — offline installs fall back to system fonts |
+| P2 | Install-wide branding for signed-out pages (login, setup) | Sprint 6 | Done (Sprint 6 PR) |
+| P2 | Forgotten-password page | Sprint 6 | Done (Sprint 6 PR) |
+| P1 | First-run setup without a token | Sprint 6 | Done (Sprint 6 PR) |
+| P2 | Site branding in sign-in and password emails (GoTrue templates) | Future | Backlog |
+| P2 | Bundle fonts instead of loading Google Fonts | Sprint 6 | Done (Sprint 6 PR) |
 | P2 | Business discovery near campus (map/search) instead of manual entry | Future | Backlog |
 | P2 | Pitch templates per business category (pizza, gym, car wash, dentist…) | Future | Backlog |
 

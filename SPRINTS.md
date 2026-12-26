@@ -135,3 +135,19 @@ Sprints run sequentially; scope and dates adjust to capacity. Each sprint record
 **Acceptance:** Every category gives a distinct, complete pitch; account emails show the site's branding; billing can't be turned on without a working Stripe setup; a Postgres 17 install upgrades with its data.
 
 **Outcome (PR):** Unit and database tests pass on Postgres 19. Branded emails, the billing switch, a purchase and its webhook were run in a browser against the real auth and API servers, with an in-memory Stripe. `npm run test:selfhost` covers the service, its guards and the 17 to 19 upgrade in Compose. Not yet run: a real Stripe account, and the hosted Supabase project.
+
+## Sprint 8 — Phone tracker, daily Stripe check and business discovery
+
+**Goal:** An athlete with only a phone can find a local business, pitch it and follow up, and a missed payment event never leaves an account on the wrong plan.
+
+- [x] Tracker and roster tables become cards on phones; no page scrolls sideways from 320 px up
+- [x] Tracker notes, search, status filter, tap-to-call/email/website contacts and CSV download
+- [x] Daily comparison of every subscription with Stripe (`resyncSubscriptions`): the self-hosted `functions` service runs it at start and daily, the hosted `billing-resync` function on a schedule; result and **Check with Stripe now** on `/admin`
+- [x] Business finder at `/discover`: OpenStreetMap search around a campus or town, by distance and category, chains hidden by default; one tap to pitch or track
+- [x] The builder remembers the athlete between pitches on the same device, until sign-out
+- [ ] Apply migration `20261226090000_resync_discovery.sql` to the hosted Supabase project (paused as of 2026-12-25), deploy `billing`, `billing-resync` and `discover`, and schedule the daily check (owner, after the Sprint 7 step)
+- [ ] One live search against OpenStreetMap, and the daily check against a real Stripe test account
+
+**Acceptance:** At 320 px every tracker field is readable and editable without sideways scrolling; a purchase and a cancellation whose webhooks were lost are repaired by the next check, and a key for the wrong Stripe account locks nobody out; a campus search leads to a filled-in pitch in two taps.
+
+**Outcome (PR):** Unit and database tests pass, including lost purchase and cancellation events through the real handlers and database functions with an in-memory Stripe. The finder, tracker, roster and `/admin` were run in Chromium at 320 to 1100 px against a mocked API with sample map data. Not yet run: OpenStreetMap's live servers, a real Stripe account, and the hosted Supabase project.

@@ -27,14 +27,14 @@ COPY selfhost/functions/package.json selfhost/functions/package-lock.json ./
 RUN npm ci
 COPY selfhost/functions/*.js ./
 COPY selfhost/lib /app/selfhost/lib
-COPY supabase/functions/_shared/billing.js supabase/functions/_shared/stripe-setup.js /app/supabase/functions/_shared/
+COPY supabase/functions/_shared/billing.js supabase/functions/_shared/discover.js supabase/functions/_shared/stripe-setup.js /app/supabase/functions/_shared/
 COPY src/brand/model.js /app/src/brand/
 USER node
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s CMD wget -q -O /dev/null http://127.0.0.1:8000/health
 CMD ["node", "index.js"]
 
 FROM nginx:1.31-alpine AS web
-ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 TRUSTED_PROXY=127.0.0.1 SMTP_HOST=
+ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 TRUSTED_PROXY=127.0.0.1 SMTP_HOST= DISCOVERY=on
 COPY selfhost/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 HEALTHCHECK --interval=10s --timeout=3s CMD wget -q -O /dev/null http://127.0.0.1/livez

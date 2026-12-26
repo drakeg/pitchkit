@@ -34,7 +34,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font: var(--body); 
 h1, h2, h3 { margin: 0; text-wrap: balance; color: var(--text); }
 h1 { font: var(--h1); }
 h2 { font: var(--h2); }
-h3 { font: var(--h3); }
+h3, .h3 { font: var(--h3); }
 p, li, dd { text-wrap: pretty; }
 p { margin: 0; }
 a { color: inherit; }
@@ -212,7 +212,7 @@ a { color: inherit; }
 .footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 
 /* ---------- Pitch builder (Sprint 2) ---------- */
-.app-page { padding-block: var(--s6); display: grid; gap: var(--s4); max-width: 760px; }
+.app-page { padding-block: var(--s6); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); max-width: 760px; }
 .intake-form { display: grid; gap: var(--s4); }
 .intake-form fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .intake-form legend { font-family: var(--font-head); font-weight: 700; margin-bottom: var(--s2); }
@@ -235,7 +235,6 @@ a { color: inherit; }
 .stats div { background: var(--surface); border: var(--bw) solid var(--border); border-radius: var(--radius); padding: var(--s3) var(--s4); }
 .stats dt { font: var(--small); color: var(--muted); }
 .stats dd { margin: 0; font: 800 24px/1.2 var(--font-head); }
-.table-wrap { overflow-x: auto; }
 .tracker { width: 100%; border-collapse: collapse; }
 .tracker th, .tracker td { text-align: left; padding: var(--s2); border-bottom: var(--bw) solid var(--border); vertical-align: middle; }
 .tracker select, .tracker input { font: inherit; padding: 6px 8px; border: var(--bw) solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--text); max-width: 9rem; }
@@ -268,3 +267,34 @@ ul.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--s2
 .field { min-width: 0; }
 .field input, .field select { width: 100%; min-width: 0; box-sizing: border-box; }
 .form-note { grid-column: 1 / -1; margin: 0; }
+
+/* ===== Sprint 8: phone layout for tables, filters, business finder ===== */
+.tracker td { overflow-wrap: anywhere; }
+.tracker textarea { width: 100%; font: inherit; font-size: 1rem; padding: 8px; border: var(--bw) solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--text); resize: vertical; }
+.tracker summary { cursor: pointer; padding-block: var(--s1); text-decoration: underline; }
+.tracker .linkish { white-space: nowrap; }
+.links { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); overflow-wrap: anywhere; }
+.filters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s3); }
+.filters .field { flex: 1 1 180px; }
+.filters .check, .filters .linkish { min-height: 44px; }
+.businesses .card { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); }
+.businesses .card > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.businesses .actions { flex: none; flex-direction: column; }
+.businesses .btn { padding: 10px 20px; }
+.businesses .links a { padding-block: var(--s1); }
+
+@media (max-width: 720px) {
+  /* Each row becomes a card: name on top, then one labelled line per field. */
+  .tracker, .tracker tbody, .tracker tr, .tracker td { display: block; }
+  .tracker thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .tracker tbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
+  .tracker tr { background: var(--surface); border: var(--bw) solid var(--border); border-radius: var(--radius); padding: var(--s3); }
+  .tracker td { border: 0; padding: var(--s1) 0; }
+  .tracker .cell-main { font-weight: 600; padding-bottom: var(--s2); }
+  .tracker .cell-main .small, .tracker .cell-main textarea { font-weight: 400; }
+  .tracker td[data-label] { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: var(--s2); align-items: center; min-height: 44px; }
+  .tracker td[data-label]::before { content: attr(data-label); font: var(--small); color: var(--muted); }
+  /* 16px stops iPhones zooming in on focus; 44px is a comfortable tap target. */
+  .tracker select, .tracker input { width: 100%; max-width: none; min-height: 44px; font-size: 1rem; }
+  .tracker .linkish, .tracker summary, .links a { min-height: 44px; display: inline-flex; align-items: center; }
+}

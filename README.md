@@ -35,10 +35,18 @@ Local sponsor pitches for small-college athletes. PitchKit helps D2, D3, NAIA an
 - Generation runs through `src/pitch/generate.js`. The built-in `template` provider needs no external service; set `VITE_PITCH_PROVIDER` to choose another registered provider. AI providers must run server-side so no key reaches the browser.
 - Static hosts must rewrite unknown paths to `index.html` (see `vercel.json`).
 
+## Business finder (Sprint 8)
+
+`/discover` lists businesses within 1 to 10 miles of a campus or town, nearest first, by pitch category. **Pitch** opens the builder with the business filled in; **Track it** adds it to the tracker with its phone and website. National chains are hidden unless asked for. It needs a free account.
+
+- Data comes from OpenStreetMap through Nominatim and Overpass, called from the server, so no key or paid account is needed. Those servers receive the place typed in, the site's address and the server's IP, and nothing about the athlete. Coverage varies by town, and typing a business in always works.
+- Answers are cached for 30 days. Limits per hour: 20 new searches per account, 200 per site. Requests are spaced at least a second apart, as the public servers require. For heavy use, run your own and set the addresses below.
+- Hosted: `supabase functions deploy discover --no-verify-jwt` (it checks the session itself). Optional secrets: `SITE_URL`, `DISCOVERY=off`, `NOMINATIM_URL`, `OVERPASS_URL`.
+
 ## Accounts, tracker and reminders (Sprint 3)
 
 - `/login` — email + password or emailed magic link (Supabase Auth; passwords are hashed by Supabase, min 8 chars)
-- `/tracker` — prospect tracker: business, status (drafted / sent / follow-up / yes / no), deal value, pipeline and won totals. Rows are owner-only by RLS. Signed-in pitches are saved to the account and added to the tracker automatically.
+- `/tracker` — prospect tracker: business, status (drafted / sent / follow-up / yes / no), deal value, pipeline and won totals, notes, search and CSV download. Rows are owner-only by RLS. Signed-in pitches are saved to the account and added to the tracker automatically.
 - **Download PDF** on the pitch builder and pitch pages opens the print dialog with print styles, so *Save as PDF* gives a clean pitch.
 - `create_pitch` is rate-limited per hour: 20 per anonymous IP, 60 per account, 2,000 site-wide (error `P0429`).
 
@@ -115,6 +123,21 @@ A failed payment (`past_due`) keeps access while Stripe retries the card. When a
 
 Keep **Confirm email** on in Supabase Auth: invites and founding pricing rely on confirmed addresses. In Supabase Auth → URL Configuration, allow `https://<your-site>/**` so sign-in links can return to `/join/...`. Before going live, clear test data: `delete from public.subscriptions; delete from public.billing_customers;`.
 
+### Daily Stripe check
+
+Stripe retries a failed webhook for up to three days. For longer outages, a daily check compares every subscription with Stripe and corrects what differs. A plan Stripe doesn't list is reported on `/admin`, not ended, because the usual cause is a key for another account. **Check with Stripe now** on `/admin` runs it at any time. Self-hosted installs run it at start and daily by themselves. Hosted:
+
+```bash
+supabase functions deploy billing-resync --no-verify-jwt   # checks x-cron-secret itself; uses CRON_SECRET and the billing secrets
+```
+```sql
+select cron.schedule('pitchkit-billing-resync', '30 7 * * *', $$
+  select net.http_post(
+    url := 'https://<project-ref>.supabase.co/functions/v1/billing-resync', timeout_milliseconds := 120000,
+    headers := jsonb_build_object('x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'pitchkit_cron_secret')));
+$$);
+```
+
 ## Department branding (Sprint 5)
 
 On `/team`, the Team License owner sets a school name, logo and two colors. They appear in the app for the owner and athletes, on invite pages, and on every pitch the athletes share or print. Branding shows only while the license is active; it is saved if the license lapses.
@@ -185,7 +208,7 @@ vercel --prod
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs lint, unit tests and the build, `npm run test:db` on Postgres 15, 17 and 19, and `npm run test:selfhost` on pushes to `main` and on PRs.
 
-`npm run test:db` applies every migration to a throwaway local Postgres (15+; set `PGHOST`/`PGPORT`, user `postgres`) with a small Supabase stub, then tests first-run setup (repeat, 12-way concurrent claim, upgrade re-run), tracker RLS, day-4/day-10 reminder scheduling, `create_pitch` rate limits, plan gating, and the purchase, upgrade, cancel and roster invite flows, branding, the invite email queue and the health check (needs `npm ci`; Stripe is simulated in memory).
+`npm run test:db` applies every migration to a throwaway local Postgres (15+; set `PGHOST`/`PGPORT`, user `postgres`) with a small Supabase stub, then tests first-run setup (repeat, 12-way concurrent claim, upgrade re-run), tracker RLS, day-4/day-10 reminder scheduling, `create_pitch` rate limits, plan gating, and the purchase, upgrade, cancel and roster invite flows, the daily Stripe check, business search limits, branding, the invite email queue and the health check (needs `npm ci`; Stripe is simulated in memory).
 
 `npm run test:selfhost` builds the Compose stack in a clean checkout and checks install, first-run setup, branding, email confirmation, password links, invites, reminders, backup and restore, restarts, a database outage, billing guards and the Postgres 17 to 19 upgrade (needs Docker, `curl` and `jq`).
 

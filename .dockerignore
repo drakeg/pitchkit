@@ -14,5 +14,6 @@ selfhost/mailer/*.test.js
 selfhost/functions/node_modules
 selfhost/functions/*.test.js
 !supabase/functions/_shared/billing.js
+!supabase/functions/_shared/discover.js
 !supabase/functions/_shared/stripe-setup.js
 !supabase/functions/send-reminders/message.js

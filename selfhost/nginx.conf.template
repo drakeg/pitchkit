@@ -1,5 +1,6 @@
 # Rendered by the nginx image's envsubst step. Only ${UPPER_CASE} names are ours.
 map "${SMTP_HOST}" $email_enabled { "" false; default true; }
+map "${DISCOVERY}" $discovery_enabled { "off" false; default true; }
 # The app's placeholder API key is not a login; PostgREST would reject it as a bad JWT.
 map $http_authorization $api_authorization { "Bearer self-hosted" ""; default $http_authorization; }
 
@@ -56,7 +57,7 @@ server {
   location = /config.js {
     default_type application/javascript;
     add_header Cache-Control no-store always;
-    return 200 'window.__PITCHKIT__ = { selfHosted: true, email: $email_enabled }';
+    return 200 'window.__PITCHKIT__ = { selfHosted: true, email: $email_enabled, discovery: $discovery_enabled }';
   }
 
   location ^~ /auth/v1/admin { return 404; }
@@ -73,7 +74,7 @@ server {
     proxy_set_header Authorization $api_authorization;
   }
 
-  # Only these three paths of the functions service are public.
+  # Only these four paths of the functions service are public.
   location = /functions/v1/billing {
     rewrite ^ /billing break;
     proxy_pass http://$functions_upstream;
@@ -81,6 +82,11 @@ server {
   location = /functions/v1/stripe-webhook {
     rewrite ^ /stripe-webhook break;
     proxy_pass http://$functions_upstream;
+  }
+  location = /functions/v1/discover {
+    rewrite ^ /discover break;
+    proxy_pass http://$functions_upstream;
+    proxy_read_timeout 75s; # the map servers can be slow
   }
   location ^~ /functions/ { return 404; }
   location = /brand/logo {

@@ -36,3 +36,11 @@ export function parseEmails(text) {
   const ok = (e) => e.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)
   return { emails: all.filter(ok), invalid: all.filter((e) => !ok(e)) }
 }
+
+// The last daily comparison with Stripe, in words, for the administrator.
+export function resyncText(r) {
+  if (!r?.at) return 'Subscriptions have not been checked against Stripe yet.'
+  const when = `Last checked against Stripe ${new Date(r.at).toLocaleString()}: ${r.checked} ${r.checked === 1 ? 'subscription' : 'subscriptions'}`
+  const parts = [r.fixed ? `${r.fixed} corrected` : 'nothing to correct', r.failed && `${r.failed} could not be saved`].filter(Boolean)
+  return `${when}, ${parts.join(', ')}.`
+}

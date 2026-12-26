@@ -11,6 +11,7 @@ $P -o /dev/null -f sprint4.test.sql
 $P -o /dev/null -f sprint5.test.sql
 $P -o /dev/null -f sprint6.test.sql
 $P -o /dev/null -f sprint7.test.sql
+$P -o /dev/null -f sprint8.test.sql
 node billing.e2e.mjs
 ./concurrency.sh
 # Upgrade path: re-applying the newest migrations keeps the admin and leaves setup closed.

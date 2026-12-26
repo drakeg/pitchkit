@@ -31,3 +31,32 @@ export function nextReminder(p, now = new Date()) {
 }
 
 export const money = (n) => `$${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`
+
+// `status` '' = all. Text matches the business, contact or notes.
+export function filterProspects(rows, { status = '', text = '' } = {}) {
+  const q = text.trim().toLowerCase()
+  return rows.filter((r) => (!status || r.status === status)
+    && (!q || [r.business_name, r.contact, r.notes].some((v) => v?.toLowerCase().includes(q))))
+}
+
+// Splits a contact like "555 0100 · https://shop.test" into pieces, with a link where one is safe.
+export function contactParts(contact) {
+  return (contact ?? '').split(' · ').filter(Boolean).map((text) => {
+    const t = text.trim()
+    if (/^https?:\/\/[^\s]+$/i.test(t)) return { text: t.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''), href: t }
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)) return { text: t, href: `mailto:${encodeURIComponent(t).replace('%40', '@')}` }
+    if (/^\+?[\d\s().-]{7,20}$/.test(t)) return { text: t, href: `tel:${t.replace(/[^\d+]/g, '')}` }
+    return { text: t, href: null }
+  })
+}
+
+const csvCell = (v) => {
+  const s = String(v ?? '')
+  // A leading = + - @ would run as a formula in a spreadsheet.
+  return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replaceAll('"', '""')}"`
+}
+export function toCsv(rows) {
+  const head = ['Business', 'Contact', 'Status', 'Deal value', 'Sent', 'Notes']
+  const body = rows.map((r) => [r.business_name, r.contact, STATUS_LABELS[r.status] ?? r.status, r.deal_value, r.sent_at?.slice(0, 10), r.notes])
+  return [head, ...body].map((c) => c.map(csvCell).join(',')).join('\r\n')
+}

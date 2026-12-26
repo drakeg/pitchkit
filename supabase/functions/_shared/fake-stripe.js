@@ -20,6 +20,10 @@ export function fakeStripe() {
     billingPortal: { sessions: { create: async (p) => { state.portal.push(p); return { url: 'https://billing.stripe.test/p' } } } },
     subscriptions: {
       retrieve: async (id) => structuredClone(state.subs[id]),
+      list: async ({ limit = 10, starting_after: after }) => { // newest first, like Stripe
+        const all = Object.values(state.subs).reverse(); const from = after ? all.findIndex((x) => x.id === after) + 1 : 0
+        return { data: structuredClone(all.slice(from, from + limit)), has_more: from + limit < all.length }
+      },
       update: async (id, p) => Object.assign(state.subs[id], p),
     },
     pay(sessionId) {

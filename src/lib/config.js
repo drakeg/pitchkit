@@ -7,6 +7,8 @@ export const emailLinks = !selfHosted || runtime.email === true
 // Self-hosted installs send reminders and invites themselves once SMTP is set up.
 // Until then the UI must not promise any email.
 export const emailReminders = emailLinks
+// Self-hosted operators can turn off the search near campus, which asks OpenStreetMap's servers.
+export const discovery = !selfHosted || runtime.discovery !== false
 export const emailInvites = selfHosted && emailLinks
 
 // Self-hosted: the API is on the same address as the page, and the key is only a label.

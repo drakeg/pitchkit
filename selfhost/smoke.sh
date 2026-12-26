@@ -71,12 +71,16 @@ eq "$(bill settings "$ADMIN" | jq -c '[.enabled, .ready]')" '[false,false]' "bil
 eq "$(bill enable "$ADMIN" | jq -r .error)" "Billing is not configured yet." "billing can't be turned on without Stripe"
 eq "$(status "$URL/functions/v1/stripe-webhook" -d '{}')" 503 "webhook without Stripe"
 eq "$(status "$URL/functions/v1/health")" 404 "internal paths stay internal"
+eq "$(status "$URL/functions/v1/discover" -d '{"near":"Adrian MI"}')" 401 "business search needs a sign-in"
+eq "$(curl -s "$URL/functions/v1/discover" -H "Authorization: Bearer $LATE" -d '{"near":"x"}' | jq -r .error | cut -c1-17)" "Enter your campus" "business search answers"
+psql_ -d pitchkit -c "insert into private.discovery_cache (key, result) values ('v1|3|smoke town', '{\"place\":\"Smoke Town\",\"miles\":3,\"businesses\":[]}')"
+eq "$(curl -s "$URL/functions/v1/discover" -H "Authorization: Bearer $LATE" -d '{"near":"Smoke  Town","miles":3}' | jq -r .place)" "Smoke Town" "cached business search"
 eq "$(status "$URL/brand/logo")" 404 "no logo yet"
 rpc set_site_branding '{"p_name":"City Sports","p_logo":"data:image/png;base64,iVBORw0KGgo=","p_primary":"#0000aa","p_secondary":null}' "$ADMIN" >/dev/null
 eq "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$URL/brand/logo")" "200 image/png" "site logo for emails"
 
 step "closed doors"
-for f in due_reminders claim_invite_emails; do
+for f in due_reminders claim_invite_emails subscription_states; do
   eq "$(status "$URL/rest/v1/rpc/$f" -H 'Content-Type: application/json' -d '{}')" 401 "anonymous call of $f"
 done
 NOBODY='"p_user_id":"00000000-0000-0000-0000-000000000000"'
@@ -170,13 +174,18 @@ STRIPE_SECRET_KEY=sk_live_smoke
 STRIPE_WEBHOOK_SECRET=whsec_smoke
 STRIPE_PRICE_PRO=price_a
 STRIPE_PRICE_TEAM=price_b
+DISCOVERY=off
 ENV
-docker compose up -d --wait functions
+docker compose up -d --wait functions web
+curl -s $URL/config.js | grep -q 'discovery: false' || fail "config.js with business search off"
+eq "$(curl -s "$URL/functions/v1/discover" -H "Authorization: Bearer $LATE" -d '{"near":"Smoke Town"}' | jq -r .error)" "Business search is turned off on this site." "business search off"
 ADMIN=$(auth 'token?grant_type=password' '{"email":"admin@smoke.test","password":"new-password-3"}' | jq -r .access_token)
 eq "$(bill settings "$ADMIN" | jq -r .problem)" "Billing is in test mode only." "a live key needs an explicit opt-in"
 sed -i.bak 's/sk_live_smoke/sk_test_smoke/' .env && rm .env.bak
 docker compose up -d --wait functions
 eq "$(bill settings "$ADMIN" | jq -c '[.ready, .live]')" '[true,false]' "test key accepted"
+for _ in $(seq 20); do docker compose logs functions | grep -q 'stripe check' && break; sleep 1; done
+docker compose logs functions | grep -q 'stripe check stopped, retrying in an hour' || fail "Stripe check runs at start and reports a bad key"
 eq "$(status "$URL/functions/v1/stripe-webhook" -H 'stripe-signature: t=1,v1=00' -d '{}')" 400 "forged webhook"
 ! echo sk_test_x | ./selfhost/stripe-setup.sh 2>/dev/null || fail "Stripe setup must refuse a plain http address"
 

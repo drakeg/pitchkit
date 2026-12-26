@@ -107,7 +107,7 @@ services:
       db-roles: { condition: service_completed_successfully }
 
   rest: # HTTP API over the database functions (MIT)
-    image: postgrest/postgrest:v16.8
+    image: postgrest/postgrest:v18.0
     restart: unless-stopped
     environment:
       PGRST_DB_URI: postgres://authenticator:${API_DB_PASSWORD}@db:5432/pitchkit

@@ -1,0 +1,9 @@
+{
+  "name": "pitchkit-functions",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "dependencies": {
+    "stripe": "^23.4.0"
+  }
+}

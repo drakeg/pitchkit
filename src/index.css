@@ -263,3 +263,8 @@ ul.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--s2
   .app-page { padding: 0; max-width: none; }
   .card { border-color: #999; break-inside: avoid; }
 }
+
+/* Long options and file pickers must not push a field past its card. */
+.field { min-width: 0; }
+.field input, .field select { width: 100%; min-width: 0; box-sizing: border-box; }
+.form-note { grid-column: 1 / -1; margin: 0; }

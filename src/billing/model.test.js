@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isPro, parseEmails, planSummary, saveGate } from './model.js'
+import { isPro, parseEmails, planSummary, priceText, saveGate } from './model.js'
 
 const free = { billing_enabled: true, plan: 'free', has_pro: false, pitches_used: 0, pitch_limit: 1, subscription: null, team: null }
 const sub = { plan: 'pro', status: 'active', live: true, current_period_end: '2027-01-15T12:00:00Z', cancel_at_period_end: false }
@@ -30,4 +30,13 @@ test('planSummary covers renewing, canceled, failed payment, team and free', () 
 test('parseEmails accepts pasted rosters, dedupes and reports bad addresses', () => {
   const r = parseEmails('Jake Dolan <Jake@school.edu>, amy@school.edu; jake@school.edu\nbad@nodot')
   assert.deepEqual(r, { emails: ['jake@school.edu', 'amy@school.edu'], invalid: ['bad@nodot'] })
+})
+
+test('priceText shows what the site really charges, or nothing', () => {
+  const p = { amount: 1500, currency: 'usd', interval: 'month', usable: true }
+  assert.equal(priceText(p), '$15 a month')
+  assert.equal(priceText({ ...p, amount: 250000, interval: 'year' }), '$2,500 a year')
+  assert.equal(priceText({ ...p, amount: 1950 }), '$19.50 a month')
+  assert.equal(priceText({ ...p, amount: 1500, currency: 'jpy' }), '¥1,500 a month')
+  for (const bad of [null, undefined, { ...p, usable: false }, { ...p, amount: null }]) assert.equal(priceText(bad), null)
 })

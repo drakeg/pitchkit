@@ -2,10 +2,10 @@
 //   node index.js                 run forever (the compose service)
 //   node index.js --now           send everything due now, then exit
 //   node index.js --test <email>  send one test message, then exit
-import { createHmac } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { setTimeout as sleep } from 'node:timers/promises'
 import nodemailer from 'nodemailer'
+import { createRpc } from '../lib/rpc.js'
 import { sendInvites, sendReminders } from './run.js'
 import { createSchedule, parseTime } from './schedule.js'
 
@@ -46,20 +46,7 @@ if (flag === '--test') {
   } catch (e) { console.error(`Not sent: ${e.message}`); process.exit(1) }
 }
 
-const b64 = (v) => Buffer.from(JSON.stringify(v)).toString('base64url')
-function serviceToken() {
-  const body = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ role: 'service_role', exp: Math.floor(Date.now() / 1000) + 60 })}`
-  return `${body}.${createHmac('sha256', env.JWT_SECRET).update(body).digest('base64url')}`
-}
-async function rpc(name, args) {
-  const res = await fetch(`${env.REST_URL}/rpc/${name}`, {
-    method: 'POST', signal: AbortSignal.timeout(30_000), body: JSON.stringify(args),
-    headers: { Authorization: `Bearer ${serviceToken()}`, 'Content-Type': 'application/json' },
-  })
-  if (!res.ok) throw new Error(`${name} answered ${res.status}`)
-  const text = await res.text()
-  return text ? JSON.parse(text) : null
-}
+const rpc = createRpc({ url: env.REST_URL, secret: env.JWT_SECRET })
 const deps = { rpc, send, site: env.SITE_URL }
 
 if (flag === '--now') {

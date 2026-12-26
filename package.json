@@ -8,7 +8,7 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --test \"src/**/*.test.js\" \"supabase/functions/**/*.test.js\" \"selfhost/mailer/*.test.js\"",
+    "test": "node --test \"src/**/*.test.js\" \"supabase/functions/**/*.test.js\" \"selfhost/*/*.test.js\"",
     "test:db": "supabase/tests/run.sh",
     "stripe:setup": "node scripts/stripe-setup.mjs",
     "test:selfhost": "selfhost/smoke.sh"

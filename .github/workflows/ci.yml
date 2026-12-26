@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        postgres: [15, 17] # hosted Supabase minimum, and the self-host image
+        postgres: [15, 17, 19] # hosted Supabase versions, and the self-host image
     services:
       postgres:
         image: postgres:${{ matrix.postgres }}-alpine

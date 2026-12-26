@@ -14,10 +14,23 @@ WORKDIR /app/selfhost/mailer
 COPY selfhost/mailer/package.json selfhost/mailer/package-lock.json ./
 RUN npm ci
 COPY selfhost/mailer/*.js ./
+COPY selfhost/lib /app/selfhost/lib
 COPY supabase/functions/send-reminders/message.js /app/supabase/functions/send-reminders/
 USER node
 # The loop touches this file every minute and before each message.
 HEALTHCHECK --interval=60s --start-period=20s CMD [ -n "$(find /tmp/mailer-alive -mmin -5 2>/dev/null)" ]
+CMD ["node", "index.js"]
+
+FROM node:26-alpine AS functions
+WORKDIR /app/selfhost/functions
+COPY selfhost/functions/package.json selfhost/functions/package-lock.json ./
+RUN npm ci
+COPY selfhost/functions/*.js ./
+COPY selfhost/lib /app/selfhost/lib
+COPY supabase/functions/_shared/billing.js supabase/functions/_shared/stripe-setup.js /app/supabase/functions/_shared/
+COPY src/brand/model.js /app/src/brand/
+USER node
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s CMD wget -q -O /dev/null http://127.0.0.1:8000/health
 CMD ["node", "index.js"]
 
 FROM nginx:1.31-alpine AS web

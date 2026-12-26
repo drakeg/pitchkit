@@ -6,12 +6,13 @@ Runs on one machine with Docker. No Vercel, Supabase or Mad Mallard account is n
 
 | Service | Image | Job |
 | --- | --- | --- |
-| `web` | built from this repo (nginx) | Serves the app and forwards `/auth/v1` and `/rest/v1`. The only service with an open port |
-| `db` | `postgres:17-alpine` | All data, in the `db-data` volume |
+| `web` | built from this repo (nginx) | Serves the app and forwards `/auth/v1`, `/rest/v1` and `/functions/v1`. The only service with an open port |
+| `db` | `postgres:19-alpine` | All data, in the `db-data` volume |
 | `auth` | `supabase/gotrue` | Accounts and password hashing |
 | `rest` | `postgrest/postgrest` | API over the database functions |
 | `mailer` | built from this repo (Node) | Roster invites and day-4/day-10 reminder emails. Idle until SMTP is set up |
-| `db-roles`, `migrate` | `postgres:17-alpine` | Run once on each start, then exit |
+| `functions` | built from this repo (Node) | Your branding in sign-in and password emails, and [billing](#charge-for-plans) once you connect Stripe |
+| `db-roles`, `migrate` | `postgres:19-alpine` | Run once on each start, then exit |
 
 You need Docker with Compose v2, `openssl`, and internet access for the first build. CI tests this on Linux x86-64. Other platforms, Kubernetes and ECS are untested.
 
@@ -49,6 +50,8 @@ Edit `.env`, then run `docker compose up -d`.
 | `EMAIL_AUTOCONFIRM` | `true` | `true`: accounts work without confirming the address. Set `false` on the internet |
 | `DISABLE_SIGNUP` | `false` | `true` stops new registrations |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_SENDER_NAME` | empty, port `587` | Mail server for all email. Needs at least `SMTP_HOST` and `SMTP_FROM`. See [Email](#email) |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM`, `STRIPE_ALLOW_LIVE` | empty, `false` | Written by `./selfhost/stripe-setup.sh`. See [Charge for plans](#charge-for-plans) |
+| `STRIPE_FOUNDING_COUPON` | empty | Optional Stripe coupon id for Athlete Pro, applied to confirmed emails in the `leads` table |
 | `REMINDER_TIME`, `REMINDER_TZ` | `09:00`, `UTC` | When daily reminders go out: 24-hour time, and a time zone name such as `America/New_York` |
 
 ### Email
@@ -61,10 +64,34 @@ docker compose exec mailer node index.js --test you@example.com
 
 Once `SMTP_HOST` is set, the app offers sign-in links, forgotten-password links and emailed roster invites, and athletes get a reminder 4 and 10 days after marking a pitch sent. Port 465 uses TLS from the start. On other ports the connection is upgraded to TLS, and the mailer refuses to send a password without it.
 
+- Sign-in, confirmation and password emails show the name, logo and colors from **Site** (`/admin`). A change takes up to a minute. The logo is loaded from your site, so it appears only where the reader can reach `PUBLIC_URL`. If the `functions` service is down, plain versions are sent instead.
 - Reminders run once a day. If the machine was off at that time, they go out when it is back. If the mail server is down, they are retried every hour.
 - Turning email on later doesn't flood anyone: a day-10 reminder is dropped after day 20, and existing invites are emailed only when you ask.
 - An invite that can't be delivered is tried five times over about five hours, then shows **Email failed** on `/team`.
 - `docker compose logs mailer` shows counts and errors, never addresses. To send everything due right now: `docker compose exec mailer node index.js --now`.
+
+### Charge for plans
+
+Optional. Without it every feature is free. You need your own [Stripe](https://stripe.com) account, and the site must be [on the internet over HTTPS](#putting-it-on-the-internet), because Stripe calls it to confirm each payment. Keep `EMAIL_AUTOCONFIRM=false`: roster invites rely on confirmed addresses.
+
+1. Connect Stripe with a **test** secret key. The script asks for it, creates the prices, customer portal settings and webhook, and stores the settings in `.env`:
+   ```bash
+   ./selfhost/stripe-setup.sh                     # $15 a month, $2,500 a year
+   ./selfhost/stripe-setup.sh --pro 10 --team 900 # or your own prices, in US dollars
+   docker compose up -d
+   ```
+2. On **Site** (`/admin`), choose **Turn billing on**. It checks the key and prices with Stripe first.
+3. Buy a plan at `/billing` with card `4242 4242 4242 4242`.
+4. To charge real cards, clear the test data, then run step 1 again with a live key and `--live`:
+   ```bash
+   docker compose exec db psql -U postgres -d pitchkit -c 'delete from subscriptions; delete from billing_customers;'
+   ./selfhost/stripe-setup.sh --live && docker compose up -d
+   ```
+
+- With billing on, saving a pitch needs an account, free accounts keep one saved pitch, and the tracker and reminders need a paid plan. A department needs a Team License, **including the administrator's own**. Nothing is deleted.
+- Turning billing off makes everything free again but does not cancel subscriptions. Cancel those in Stripe.
+- Running the script with a new price affects new buyers only. Existing subscribers keep theirs.
+- Card numbers are entered on Stripe's pages and never reach your server.
 
 ### Putting it on the internet
 
@@ -116,7 +143,7 @@ Old dumps are not deleted for you.
 - Anything saved after the backup disappears from the app. The replaced database is kept as `pitchkit_replaced` until the next restore. To delete it sooner: `docker compose exec db dropdb -U postgres pitchkit_replaced`.
 - **On a new machine:** clone the same or a newer version, put your saved `.env` in place (or run `init.sh`; people then sign in again), run `docker compose up -d --build`, then restore.
 
-Test a restore on a spare machine before you need one. Leave `SMTP_HOST` empty there, or the copy will email your real athletes too.
+Test a restore on a spare machine before you need one. Leave `SMTP_HOST` and `STRIPE_SECRET_KEY` empty there, or the copy will email your real athletes and act on your real Stripe account.
 
 ## Upgrade
 
@@ -126,11 +153,25 @@ git pull
 docker compose up -d --build
 ```
 
+If the database is on Postgres 17 or older, use the steps [below](#postgres-17-to-19) instead of the last line. Nothing is lost if you forget: the database refuses to start until you do.
+
 New database migrations run automatically, each in one transaction, and are never applied twice. If one fails, the previous schema stays and `docker compose logs migrate` shows the reason.
 
 **Roll back:** `git checkout <previous commit>`, `docker compose up -d --build`, then restore the backup you took before upgrading.
 
-**Major Postgres versions** (17 to 18, say) can't read the old volume. Back up on the old version first. `docker compose down -v` then **deletes the live data**, so run it only once the backup is copied somewhere safe. Change the image version, start, and restore.
+### Postgres 17 to 19
+
+Installs made before Sprint 7 run Postgres 17, whose files version 19 can't read. After `git pull`, run:
+
+```bash
+./selfhost/upgrade-db.sh
+```
+
+It downloads and builds everything first, takes the site offline, copies the data into the new version and starts the site again. Allow free disk space for a second copy of the database. If a step fails, the old files go back in place. Afterwards:
+
+- The dump it used is in `backups/`.
+- The old files stay in the volume until you delete them with the command it prints.
+- **To go back to 17**, check out the previous commit, run `docker compose down -v` (**this deletes the database, old files included**, so copy the dump somewhere safe first), start it, and restore the dump. Anything saved since the upgrade is lost.
 
 ## Recover access
 
@@ -153,7 +194,7 @@ No administrator left: `insert into public.admins (user_id) select id from auth.
 
 ## Current limits
 
-- **No billing.** Every feature is unlocked. Leave `billing_enabled` off, because the Stripe functions are not part of this stack.
-- **Sign-in and password emails use the auth service's plain wording.** `SMTP_SENDER_NAME` sets the sender; your logo and colors are not in them.
+- **Email subject lines are the auth service's own.** `SMTP_SENDER_NAME` sets the sender name.
+- **Billing needs a public HTTPS address**, so it can't run on a LAN-only install.
 - **PostgreSQL only.** Access rules and plan limits live in Postgres functions and row-level security, so SQLite and MySQL would need a separate backend. An external Postgres server is untested.
 - The home page opens the pitch builder, not the hosted plan's landing page.

@@ -11,7 +11,7 @@ x-db-env: &db-env
   AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?run ./selfhost/init.sh first}
 
 services:
-  web: # the app, and the only entry point: proxies /auth/v1 and /rest/v1
+  web: # the app, and the only entry point: proxies /auth/v1, /rest/v1 and /functions/v1
     build: { context: ., target: web }
     image: pitchkit-web:local
     restart: unless-stopped
@@ -19,6 +19,7 @@ services:
     environment:
       AUTH_UPSTREAM: auth:9999
       REST_UPSTREAM: rest:3000
+      FUNCTIONS_UPSTREAM: functions:8000
       TRUSTED_PROXY: ${TRUSTED_PROXY:-127.0.0.1}
       SMTP_HOST: ${SMTP_HOST:-}
     depends_on:
@@ -26,12 +27,14 @@ services:
       auth: { condition: service_healthy }
 
   db:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./selfhost/init.sh first}
       POSTGRES_DB: pitchkit
-    volumes: ["db-data:/var/lib/postgresql/data"]
+    # Since 18 the image keeps data in a folder per major version. It refuses to start when it
+    # finds only an older one: ./selfhost/upgrade-db.sh moves that data over.
+    volumes: ["db-data:/var/lib/postgresql"]
     healthcheck:
       # TCP, so the temporary socket-only server used during first init doesn't count
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d pitchkit"]
@@ -41,7 +44,7 @@ services:
 
   # Two one-shot jobs. Both are idempotent and run again on every `docker compose up`.
   db-roles:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     command: ["sh", "/selfhost/db.sh", "roles"]
     environment: *db-env
     volumes: ["./selfhost:/selfhost:ro"]
@@ -49,7 +52,7 @@ services:
       db: { condition: service_healthy }
 
   migrate:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     command: ["sh", "/selfhost/db.sh", "migrate"]
     environment: *db-env
     volumes: ["./selfhost:/selfhost:ro", "./supabase/migrations:/migrations:ro"]
@@ -80,6 +83,14 @@ services:
       GOTRUE_MAILER_URLPATHS_INVITE: /auth/v1/verify
       GOTRUE_MAILER_URLPATHS_RECOVERY: /auth/v1/verify
       GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: /auth/v1/verify
+      # Emails in the site's branding, fetched from `functions`. If it is down, GoTrue uses its plain ones.
+      GOTRUE_MAILER_TEMPLATES_CONFIRMATION: http://functions:8000/email/confirmation
+      GOTRUE_MAILER_TEMPLATES_RECOVERY: http://functions:8000/email/recovery
+      GOTRUE_MAILER_TEMPLATES_MAGIC_LINK: http://functions:8000/email/magic_link
+      GOTRUE_MAILER_TEMPLATES_INVITE: http://functions:8000/email/invite
+      GOTRUE_MAILER_TEMPLATES_EMAIL_CHANGE: http://functions:8000/email/email_change
+      GOTRUE_MAILER_TEMPLATES_REAUTHENTICATION: http://functions:8000/email/reauthentication
+      GOTRUE_MAILER_TEMPLATE_MAX_AGE: 1m # how long new branding takes to show
       GOTRUE_RATE_LIMIT_HEADER: X-Real-IP
       GOTRUE_SMTP_HOST: ${SMTP_HOST:-}
       GOTRUE_SMTP_PORT: ${SMTP_PORT:-587}
@@ -130,6 +141,24 @@ services:
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-}
       SMTP_SENDER_NAME: ${SMTP_SENDER_NAME:-PitchKit}
+    depends_on:
+      rest: { condition: service_healthy }
+
+  functions: # Stripe billing (off until set up) and the branded auth emails
+    build: { context: ., target: functions }
+    image: pitchkit-functions:local
+    restart: unless-stopped
+    environment:
+      REST_URL: http://rest:3000
+      AUTH_URL: http://auth:9999
+      SITE_URL: ${PUBLIC_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      STRIPE_PRICE_PRO: ${STRIPE_PRICE_PRO:-}
+      STRIPE_PRICE_TEAM: ${STRIPE_PRICE_TEAM:-}
+      STRIPE_FOUNDING_COUPON: ${STRIPE_FOUNDING_COUPON:-}
+      STRIPE_ALLOW_LIVE: ${STRIPE_ALLOW_LIVE:-false}
     depends_on:
       rest: { condition: service_healthy }
 

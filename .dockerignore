@@ -7,6 +7,12 @@
 !src
 !selfhost/nginx.conf.template
 !selfhost/mailer
+!selfhost/functions
+!selfhost/lib
 selfhost/mailer/node_modules
 selfhost/mailer/*.test.js
+selfhost/functions/node_modules
+selfhost/functions/*.test.js
+!supabase/functions/_shared/billing.js
+!supabase/functions/_shared/stripe-setup.js
 !supabase/functions/send-reminders/message.js

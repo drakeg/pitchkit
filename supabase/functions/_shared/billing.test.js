@@ -85,3 +85,29 @@ test('webhook signatures: a real one verifies; tampered or wrong-secret payloads
   await assert.rejects(verify(payload.replace('sub_1', 'sub_2'), secret))
   await assert.rejects(verify(payload, 'whsec_other'))
 })
+
+test('settings: administrator only, and billing turns on only when Stripe is ready', async () => {
+  const db = (is_admin) => { const calls = []; return { calls, rpc: async (name, args) => { calls.push([name, args]); return { data: name === 'billing_settings' ? { is_admin, enabled: false, unlicensed_teams: 1 } : null, error: null } } } }
+  const go = async (action, over = {}, admin = true, stripe = fakeStripe()) => {
+    const d = db(admin); const r = await handleBilling({ action }, user, { stripe, db: d, cfg: { ...cfg, webhookSecret: 'whsec_x', ...over } })
+    return { ...r, set: d.calls.find(([n]) => n === 'set_billing_enabled')?.[1].p_enabled }
+  }
+  for (const a of ['settings', 'enable', 'disable']) { const r = await go(a, {}, false); assert.deepEqual([r.status, r.set], [403, undefined]) }
+  assert.deepEqual((await go('settings')).body, { enabled: false, ready: true, problem: null, live: false, unlicensed_teams: 1 })
+  assert.equal((await go('settings', { secretKey: 'sk_live_x' })).body.live, true)
+  const unset = { error: 'Billing is not configured yet.' }
+  assert.equal((await go('settings', unset, true, null)).body.problem, unset.error)
+  for (const over of [unset, { webhookSecret: undefined }, { prices: { pro: 'price_pro', team: 'price_gone' } }]) {
+    const r = await go('enable', over); assert.deepEqual([r.status, r.set], [409, undefined])
+  }
+  const archived = fakeStripe(); archived.prices.retrieve = async () => ({ active: false, recurring: { interval: 'month' } })
+  assert.equal((await go('enable', {}, true, archived)).status, 409)
+  assert.deepEqual([(await go('enable')).set, (await go('disable')).set], [true, false])
+  assert.equal((await go('disable', unset, true, null)).set, false, 'can always be turned off')
+})
+
+test('prices shown come from Stripe; everything else needs billing to be set up', async () => {
+  const r = await handleBilling({ action: 'prices' }, user, { stripe: fakeStripe(), db: fakeDb(), cfg })
+  assert.deepEqual(r.body.team, { amount: 250000, currency: 'usd', interval: 'year', usable: true })
+  assert.equal((await handleBilling({ action: 'checkout', plan: 'pro' }, user, { stripe: null, db: fakeDb(), cfg: { error: 'x' } })).status, 503)
+})

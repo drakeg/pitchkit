@@ -17,7 +17,7 @@ function call(role, uid, name, args = {}) {
 }
 
 const stripe = fakeStripe()
-const deps = { stripe, db: { rpc: async (n, a) => call('service_role', null, n, a) }, cfg: { prices: { pro: 'price_pro', team: 'price_team' }, site: 'https://site.test', foundingCoupon: null } }
+const deps = { stripe, db: { rpc: async (n, a) => call('service_role', null, n, a) }, cfg: { secretKey: 'sk_test_x', webhookSecret: 'whsec_x', prices: { pro: 'price_pro', team: 'price_team' }, site: 'https://site.test', foundingCoupon: null } }
 const user = (n, email) => ({ id: `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`, email })
 const [solo, admin, jake, amy] = [user(1, 'solo@e2e.test'), user(2, 'ad@college.test'), user(3, 'Jake@college.test'), user(4, 'amy@college.test')]
 for (const u of [solo, admin, jake, amy]) psql(`insert into auth.users (id, email) values ('${u.id}', '${u.email}')`)
@@ -108,4 +108,13 @@ assert.equal(as(admin, 'invite_athletes', { p_emails: ['new@college.test'] }).er
 await buy(admin, { plan: 'team', team_name: 'ignored' })
 assert.equal(plan(amy).plan, 'team'); assert.equal(plan(amy).team.name, "St. Mary's Athletics")
 assert.deepEqual(shown(), brand, 'renewal brings branding back')
-console.log('billing.e2e passed: purchase, upgrade, cancel, roster invite, branding')
+
+// The administrator turns billing off (everything unlocks) and on again, through the same handler
+psql(`insert into public.admins (user_id) values ('${solo.id}') on conflict do nothing`)
+assert.equal((await handleBilling({ action: 'disable' }, jake, deps)).status, 403)
+assert.equal((await handleBilling({ action: 'disable' }, solo, deps)).body.enabled, false)
+assert.equal(save(solo).error, null)
+assert.equal((await handleBilling({ action: 'enable' }, solo, deps)).body.enabled, true)
+assert.equal(save(solo).error.code, 'P0402')
+psql(`delete from public.admins where user_id = '${solo.id}'`)
+console.log('billing.e2e passed: on/off, purchase, upgrade, cancel, roster invite, branding')

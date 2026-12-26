@@ -22,6 +22,7 @@ services:
       FUNCTIONS_UPSTREAM: functions:8000
       TRUSTED_PROXY: ${TRUSTED_PROXY:-127.0.0.1}
       SMTP_HOST: ${SMTP_HOST:-}
+      DISCOVERY: ${DISCOVERY:-on}
     depends_on:
       rest: { condition: service_healthy }
       auth: { condition: service_healthy }
@@ -144,7 +145,7 @@ services:
     depends_on:
       rest: { condition: service_healthy }
 
-  functions: # Stripe billing (off until set up) and the branded auth emails
+  functions: # Stripe billing (off until set up), business search near campus, and the branded auth emails
     build: { context: ., target: functions }
     image: pitchkit-functions:local
     restart: unless-stopped
@@ -159,6 +160,9 @@ services:
       STRIPE_PRICE_TEAM: ${STRIPE_PRICE_TEAM:-}
       STRIPE_FOUNDING_COUPON: ${STRIPE_FOUNDING_COUPON:-}
       STRIPE_ALLOW_LIVE: ${STRIPE_ALLOW_LIVE:-false}
+      DISCOVERY: ${DISCOVERY:-on}
+      NOMINATIM_URL: ${NOMINATIM_URL:-}
+      OVERPASS_URL: ${OVERPASS_URL:-}
     depends_on:
       rest: { condition: service_healthy }
 

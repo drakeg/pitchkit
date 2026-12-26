@@ -4,7 +4,8 @@ import { createServer } from 'node:http'
 import Stripe from 'stripe'
 import { fakeStripe } from '../../supabase/functions/_shared/fake-stripe.js'
 import { emailTemplate, logoFile } from './email.js'
-import { createHandler } from './server.js'
+import { createSchedule } from '../lib/schedule.js'
+import { createHandler, createResync } from './server.js'
 
 const site = 'https://pk.test'
 const PNG = 'data:image/png;base64,iVBORw0KGgo='
@@ -78,4 +79,25 @@ test('auth emails: no branding means PitchKit, and a site name is only ever text
   assert.ok(!html.includes('<b>') && !html.includes('{{ .Token') && !html.includes('red;'))
   state.brand = null
   assert.equal((await fetch(`${url}/logo`)).status, 404)
+})
+
+test('business search: signed-in only, and off unless configured', async () => {
+  const body = JSON.stringify({ near: 'Adrian MI', miles: 3 }); const good = { authorization: 'Bearer good' }
+  assert.equal((await post('/discover', body, good)).status, 503)
+  const rpc = async (name) => (name === 'discovery_begin' ? { wait_ms: 0 } : null)
+  const fake = async (u) => Response.json(u.startsWith('https://geo.test') ? [{ lat: '1', lon: '1', display_name: 'Adrian' }] : { elements: [] })
+  const on = await listen({ ...deps, rpc, fetch: fake, discovery: { nominatim: 'https://geo.test', overpass: 'https://op.test', userAgent: 'x' } })
+  assert.equal((await post('/discover', body, {}, on)).status, 401)
+  const r = await post('/discover', body, good, on)
+  assert.deepEqual([r.status, (await r.json()).place], [200, 'Adrian'])
+})
+
+test('Stripe check: at start, then once a day; a failure is retried after an hour', async () => {
+  let runs = 0; let result = { failed: 0 }; const logs = []
+  const run = createResync({ schedule: createSchedule({ time: '00:00', tz: 'UTC' }), log: (...a) => logs.push(a.join(' ')), resync: async () => { runs++; if (!result) throw Object.assign(new Error('a@x.test'), { type: 'StripeConnectionError' }); return result } })
+  const at = (t) => run(new Date(t))
+  await at('2026-12-26T15:00:00Z'); await at('2026-12-26T23:59:00Z'); assert.equal(runs, 1)
+  result = null; await at('2026-12-27T00:00:00Z'); await at('2026-12-27T00:30:00Z'); assert.equal(runs, 2)
+  result = { failed: 0 }; await at('2026-12-27T01:00:00Z'); await at('2026-12-27T02:00:00Z'); assert.equal(runs, 3)
+  assert.ok(!logs.join().includes('a@x.test'))
 })

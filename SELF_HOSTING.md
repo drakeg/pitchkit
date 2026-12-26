@@ -11,7 +11,7 @@ Runs on one machine with Docker. No Vercel, Supabase or Mad Mallard account is n
 | `auth` | `supabase/gotrue` | Accounts and password hashing |
 | `rest` | `postgrest/postgrest` | API over the database functions |
 | `mailer` | built from this repo (Node) | Roster invites and day-4/day-10 reminder emails. Idle until SMTP is set up |
-| `functions` | built from this repo (Node) | Your branding in sign-in and password emails, and [billing](#charge-for-plans) once you connect Stripe |
+| `functions` | built from this repo (Node) | Your branding in sign-in and password emails, [business search](#business-search), and [billing](#charge-for-plans) once you connect Stripe |
 | `db-roles`, `migrate` | `postgres:19-alpine` | Run once on each start, then exit |
 
 You need Docker with Compose v2, `openssl`, and internet access for the first build. CI tests this on Linux x86-64. Other platforms, Kubernetes and ECS are untested.
@@ -53,6 +53,12 @@ Edit `.env`, then run `docker compose up -d`.
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM`, `STRIPE_ALLOW_LIVE` | empty, `false` | Written by `./selfhost/stripe-setup.sh`. See [Charge for plans](#charge-for-plans) |
 | `STRIPE_FOUNDING_COUPON` | empty | Optional Stripe coupon id for Athlete Pro, applied to confirmed emails in the `leads` table |
 | `REMINDER_TIME`, `REMINDER_TZ` | `09:00`, `UTC` | When daily reminders go out: 24-hour time, and a time zone name such as `America/New_York` |
+| `DISCOVERY` | `on` | `off` removes [business search](#business-search) |
+| `NOMINATIM_URL`, `OVERPASS_URL` | empty | Your own map servers, instead of OpenStreetMap's public ones |
+
+### Business search
+
+**Find businesses** (`/discover`) looks up businesses near a campus in OpenStreetMap. Your server asks `nominatim.openstreetmap.org` and `overpass-api.de`, so it needs outgoing internet access. They receive the place typed in, your `PUBLIC_URL` and your server's IP address, and nothing about the person searching. Browsers contact only your site. Set `DISCOVERY=off` to stop all of this; people then type businesses in themselves.
 
 ### Email
 
@@ -91,6 +97,7 @@ Optional. Without it every feature is free. You need your own [Stripe](https://s
 - With billing on, saving a pitch needs an account, free accounts keep one saved pitch, and the tracker and reminders need a paid plan. A department needs a Team License, **including the administrator's own**. Nothing is deleted.
 - Turning billing off makes everything free again but does not cancel subscriptions. Cancel those in Stripe.
 - Running the script with a new price affects new buyers only. Existing subscribers keep theirs.
+- Every subscription is compared with Stripe when the `functions` service starts and once a day, which repairs anything missed while your server was offline. **Site** shows the last result and a button to check now.
 - Card numbers are entered on Stripe's pages and never reach your server.
 
 ### Putting it on the internet

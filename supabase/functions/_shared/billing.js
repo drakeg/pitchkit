@@ -48,10 +48,15 @@ async function handleSettings(action, user, { stripe, db, cfg }) {
     try { prices = await loadPrices(stripe, cfg) } catch { return reply(409, { error: 'Stripe did not accept the key or the price ids.' }) }
     if (PLANS.some((p) => !prices[p].usable)) return reply(409, { error: 'Both Stripe prices must be active and recurring.' })
   }
+  if (action === 'resync') {
+    if (cfg.error) return reply(409, { error: cfg.error })
+    return reply(200, { last_resync: { ...await resyncSubscriptions({ stripe, db, cfg }), at: new Date().toISOString() } })
+  }
   if (action !== 'settings') await rpc(db, 'set_billing_enabled', { p_user_id: user.id, p_enabled: action === 'enable' })
   return reply(200, {
     enabled: action === 'settings' ? now.enabled : action === 'enable', ready: !problem, problem,
     live: !cfg.error && !TEST_KEY.test(cfg.secretKey), unlicensed_teams: now.unlicensed_teams,
+    last_resync: now.last_resync ?? null,
   })
 }
 
@@ -61,10 +66,10 @@ async function loadPrices(stripe, cfg) {
   return { pro: view(pro), team: view(team) }
 }
 
-// body: { action: 'checkout', plan, team_name? } | { action: 'portal' | 'prices' | 'settings' | 'enable' | 'disable' }
+// body: { action: 'checkout', plan, team_name? } | { action: 'portal' | 'prices' | 'settings' | 'enable' | 'disable' | 'resync' }
 // `cfg` may be { error }: then only the administrator's settings answer, and `stripe` is unused.
 export async function handleBilling(body, user, { stripe, db, cfg }) {
-  if (['settings', 'enable', 'disable'].includes(body?.action)) return handleSettings(body.action, user, { stripe, db, cfg })
+  if (['settings', 'enable', 'disable', 'resync'].includes(body?.action)) return handleSettings(body.action, user, { stripe, db, cfg })
   if (cfg.error) return reply(503, { error: cfg.error })
   if (body?.action === 'prices') return reply(200, await loadPrices(stripe, cfg))
   const ctx = await rpc(db, 'billing_context', { p_user_id: user.id })
@@ -138,6 +143,14 @@ function subscriptionId(event) {
   return null
 }
 
+// Writes one Stripe subscription to the database. Returns how many Pro plans it replaced.
+async function saveSubscription(args, { stripe, db }) {
+  const replaced = await rpc(db, 'sync_subscription', args)
+  // A new Team License covers its buyer, so their own Pro plan stops renewing.
+  for (const pro of replaced ?? []) await stripe.subscriptions.update(pro, { cancel_at_period_end: true })
+  return replaced?.length ?? 0
+}
+
 // Idempotent and order-independent: every event re-reads the subscription from Stripe.
 export async function handleStripeEvent(event, { stripe, db, cfg, now = () => new Date() }) {
   const id = subscriptionId(event)
@@ -145,8 +158,48 @@ export async function handleStripeEvent(event, { stripe, db, cfg, now = () => ne
   const syncedAt = now().toISOString()
   const args = subscriptionArgs(await stripe.subscriptions.retrieve(id), cfg.prices, syncedAt)
   if (!args) return { handled: false }
-  const replaced = await rpc(db, 'sync_subscription', args)
-  // A new Team License covers its buyer, so their own Pro plan stops renewing.
-  for (const pro of replaced ?? []) await stripe.subscriptions.update(pro, { cancel_at_period_end: true })
-  return { handled: true, status: args.p_status, replaced: replaced?.length ?? 0 }
+  const replaced = await saveSubscription(args, { stripe, db })
+  return { handled: true, status: args.p_status, replaced }
+}
+
+const LIVE = ['active', 'trialing', 'past_due']
+const same = (a, k) => k.plan === a.p_plan && k.status === a.p_status && k.price_id === a.p_price_id
+  && k.cancel_at_period_end === a.p_cancel_at_period_end
+  && (Date.parse(k.period_end ?? '') || 0) === (Date.parse(a.p_period_end ?? '') || 0)
+
+// Reads every subscription from Stripe and repairs whatever a missed webhook left behind.
+// Never ends a plan because Stripe doesn't list it: a key for the wrong account would
+// otherwise lock everyone out. Those are counted as `unknown` for the administrator.
+export async function resyncSubscriptions({ stripe, db, cfg, now = () => new Date() }) {
+  const known = new Map()
+  for (let after = ''; ;) {
+    const page = await rpc(db, 'subscription_states', { p_after: after, p_limit: 500 })
+    for (const k of page) known.set(k.id, k)
+    if (page.length < 500) break
+    after = page.at(-1).id
+  }
+  const count = { checked: 0, fixed: 0, failed: 0, unknown: 0 }
+  const seen = new Set()
+  for (let after; ;) {
+    // Taken before the read, so a webhook that lands meanwhile wins.
+    const syncedAt = now().toISOString()
+    const page = await stripe.subscriptions.list({ status: 'all', limit: 100, ...(after && { starting_after: after }) })
+    for (const sub of page.data) {
+      seen.add(sub.id)
+      const args = subscriptionArgs(sub, cfg.prices, syncedAt)
+      if (!args) continue
+      count.checked++
+      const k = known.get(sub.id)
+      const changed = k ? !same(args, k) : LIVE.includes(args.p_status)
+      // A live Team License is always written: that also finishes a Pro cancellation that failed halfway.
+      if (!changed && !(args.p_plan === 'team' && LIVE.includes(args.p_status))) continue
+      // One bad record must not hold up the rest.
+      try { const replaced = await saveSubscription(args, { stripe, db }); if (changed || replaced) count.fixed++ } catch { count.failed++ }
+    }
+    if (!page.has_more || !page.data.length) break
+    after = page.data.at(-1).id
+  }
+  for (const k of known.values()) if (k.live && !seen.has(k.id)) count.unknown++
+  await rpc(db, 'record_resync', { p_result: count })
+  return count
 }

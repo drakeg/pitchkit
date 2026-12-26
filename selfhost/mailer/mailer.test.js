@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { sendInvites, sendReminders } from './run.js'
-import { createSchedule, parseTime, RETRY_MS } from './schedule.js'
+import { createSchedule, parseTime, RETRY_MS } from '../lib/schedule.js'
 
 const site = 'https://x.test'
 const refusal = (command, responseCode, response) => Object.assign(new Error('no'), { command, responseCode, response })

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { billingSettings } from '../billing/store'
 import { selfHosted } from '../lib/config'
+import { resyncText } from '../billing/model'
 
 const GUIDE = selfHosted
   ? 'https://github.com/drakeg/pitchkit/blob/main/SELF_HOSTING.md#charge-for-plans'
@@ -23,6 +24,11 @@ export default function BillingSettings() {
     try { await billingSettings(action); window.location.reload() } catch (e) { setErr(e.message); setBusy(false) }
   }
 
+  async function check() {
+    setBusy(true); setErr('')
+    try { const r = await billingSettings('resync'); setS((x) => ({ ...x, last_resync: r.last_resync })) } catch (e) { setErr(e.message) } finally { setBusy(false) }
+  }
+
   return (
     <section className="card stack">
       <h2 className="h3">Billing</h2>
@@ -36,6 +42,13 @@ export default function BillingSettings() {
           <p className="small">Turning billing off makes every feature free again. It doesn't cancel anyone's subscription: do that in Stripe, or they keep paying.</p>
           <button className="btn btn-secondary" disabled={busy} onClick={() => change('disable')}>Turn billing off</button>
         </>
+      )}
+      {s && s.ready && (
+        <div className="stack">
+          <p className="small">{resyncText(s.last_resync)}</p>
+          {s.last_resync?.unknown > 0 && <p role="alert" className="alert">{s.last_resync.unknown} active {s.last_resync.unknown === 1 ? 'plan is' : 'plans are'} not in this Stripe account. Check that the key belongs to the right account. Nobody lost access.</p>}
+          <button className="btn btn-secondary" disabled={busy} onClick={check}>{busy ? 'Working…' : 'Check with Stripe now'}</button>
+        </div>
       )}
       {s && !s.enabled && (
         <>

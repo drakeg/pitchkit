@@ -91,20 +91,18 @@ export default function Team() {
             <button className="linkish" onClick={() => { const n = window.prompt('Team name', team.name)?.trim(); if (n) run(() => renameTeam(n)) }}>Rename team</button>
           </div>
           {team.members.length > 0 && (
-            <div className="table-wrap">
-              <table className="tracker">
-                <thead><tr><th>Athlete</th><th>Status</th><th>Invite</th><th><span className="sr-only">Actions</span></th></tr></thead>
-                <tbody>{team.members.map((m) => (
-                  <tr key={m.id}>
-                    <td>{m.email}</td>
-                    <td>{m.joined_at ? `Joined ${new Date(m.joined_at).toLocaleDateString()}` : EMAIL_STATUS[m.email_status] ?? 'Invited'}</td>
-                    <td>{m.token ? <div className="actions"><CopyButton label="Copy link" text={inviteUrl(m.token)} />{!emailInvites ? <a className="btn btn-secondary" href={mailto(m, team.name)}>Email</a>
+              <table className="tracker" role="table">
+                <thead role="rowgroup"><tr role="row"><th role="columnheader">Athlete</th><th role="columnheader">Status</th><th role="columnheader">Invite</th><th role="columnheader"><span className="sr-only">Actions</span></th></tr></thead>
+                <tbody role="rowgroup">{team.members.map((m) => (
+                  <tr role="row" key={m.id}>
+                    <td role="cell" className="cell-main">{m.email}</td>
+                    <td role="cell" data-label="Status">{m.joined_at ? `Joined ${new Date(m.joined_at).toLocaleDateString()}` : EMAIL_STATUS[m.email_status] ?? 'Invited'}</td>
+                    <td role="cell" data-label="Invite">{m.token ? <div className="actions"><CopyButton label="Copy link" text={inviteUrl(m.token)} />{!emailInvites ? <a className="btn btn-secondary" href={mailto(m, team.name)}>Email</a>
                       : team.active && m.email_status !== 'queued' && <button className="btn btn-secondary" disabled={busy} onClick={() => email([m])}>{m.email_status ? 'Email again' : 'Email'}</button>}</div> : '—'}</td>
-                    <td><button className="linkish" disabled={busy} onClick={() => { if (window.confirm(`Remove ${m.email}? They will lose access to Athlete Pro.`)) run(() => removeMember(m.id)) }}>Remove</button></td>
+                    <td role="cell"><button className="linkish" disabled={busy} aria-label={`Remove ${m.email}`} onClick={() => { if (window.confirm(`Remove ${m.email}? They will lose access to Athlete Pro.`)) run(() => removeMember(m.id)) }}>Remove</button></td>
                   </tr>
                 ))}</tbody>
               </table>
-            </div>
           )}
         </>
       )}

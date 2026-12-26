@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import nodemailer from 'nodemailer'
 import { createRpc } from '../lib/rpc.js'
 import { sendInvites, sendReminders } from './run.js'
-import { createSchedule, parseTime } from './schedule.js'
+import { createSchedule, parseTime } from '../lib/schedule.js'
 
 const env = process.env
 const log = (...a) => console.log(new Date().toISOString(), ...a)

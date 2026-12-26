@@ -1,4 +1,4 @@
-// When to run the daily reminders, in the operator's time zone.
+// When to run a daily job (reminders, the Stripe re-sync), in a given time zone.
 const parts = (now, tz) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
   timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
 }).formatToParts(now).map((p) => [p.type, p.value]))

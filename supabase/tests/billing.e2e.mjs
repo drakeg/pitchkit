@@ -2,11 +2,12 @@
 // database functions, with an in-memory Stripe. Run by run.sh (uses pitchkit_test).
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { handleBilling, handleStripeEvent } from '../functions/_shared/billing.js'
+import { handleBilling, handleStripeEvent, resyncSubscriptions } from '../functions/_shared/billing.js'
 import { fakeStripe } from '../functions/_shared/fake-stripe.js'
 
 const psql = (sql) => execFileSync('psql', ['-qXtA', '-U', 'postgres', '-d', 'pitchkit_test', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=sqlstate'], { input: sql, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim()
 const lit = (v) => v == null ? 'null' : typeof v === 'boolean' ? String(v)
+  : typeof v === 'object' && !Array.isArray(v) ? `'${JSON.stringify(v).replaceAll("'", "''")}'`
   : Array.isArray(v) ? `array[${v.map(lit).join(',')}]::text[]` : `'${String(v).replaceAll("'", "''")}'`
 function call(role, uid, name, args = {}) {
   const list = Object.entries(args).map(([k, v]) => `${k} => ${lit(v)}`).join(', ')
@@ -117,4 +118,22 @@ assert.equal(save(solo).error, null)
 assert.equal((await handleBilling({ action: 'enable' }, solo, deps)).body.enabled, true)
 assert.equal(save(solo).error.code, 'P0402')
 psql(`delete from public.admins where user_id = '${solo.id}'`)
-console.log('billing.e2e passed: on/off, purchase, upgrade, cancel, roster invite, branding')
+// Webhooks lost during an outage: the daily check brings the database back in line, once
+const lostCancel = stripe.state.subs[plan(admin).plan === 'team' && Object.keys(stripe.state.subs).findLast((id) => stripe.state.subs[id].metadata.user_id === admin.id)]
+lostCancel.status = 'canceled'
+await handleBilling({ action: 'checkout', plan: 'pro' }, solo, deps)
+stripe.pay(stripe.state.sessions.at(-1).id) // paid, but the event never arrives
+assert.deepEqual([plan(solo).plan, plan(admin).plan], ['free', 'team'])
+const first = await resyncSubscriptions(deps)
+assert.deepEqual([first.fixed, first.failed], [2, 0])
+assert.deepEqual([plan(solo).plan, plan(admin).plan], ['pro', 'free'])
+assert.equal((await resyncSubscriptions(deps)).fixed, 0, 'nothing left to repair')
+assert.equal((await handleBilling({ action: 'resync' }, jake, deps)).status, 403)
+psql(`insert into public.admins (user_id) values ('${solo.id}') on conflict do nothing`)
+assert.equal((await handleBilling({ action: 'resync' }, solo, deps)).body.last_resync.fixed, 0)
+assert.equal((await handleBilling({ action: 'settings' }, solo, deps)).body.last_resync.checked, Object.keys(stripe.state.subs).length)
+psql(`delete from public.admins where user_id = '${solo.id}'`)
+// The wrong Stripe account: reported, nobody loses access
+const empty = await resyncSubscriptions({ ...deps, stripe: fakeStripe() })
+assert.deepEqual([empty.unknown > 0, plan(solo).plan], [true, 'pro'])
+console.log('billing.e2e passed: daily check, on/off, purchase, upgrade, cancel, roster invite, branding')

@@ -4,11 +4,19 @@ import { useSession } from '../auth/session'
 import { isPro } from '../billing/model'
 import { usePlan } from '../billing/store'
 import Upgrade from '../billing/Upgrade'
-import { emailReminders } from '../lib/config'
-import { STATUSES, STATUS_LABELS, money, nextReminder, parseDealValue, summarize } from './model'
+import { discovery, emailReminders } from '../lib/config'
+import { STATUSES, STATUS_LABELS, contactParts, filterProspects, money, nextReminder, parseDealValue, summarize, toCsv } from './model'
 import { addProspect, deleteProspect, listMyPitches, listProspects, updateProspect } from './store'
 
 const blank = { business_name: '', contact: '', deal_value: '', status: 'drafted', pitch_slug: '' }
+
+const followUp = emailReminders ? 'Next reminder' : 'Follow up'
+
+function download(rows) {
+  const url = URL.createObjectURL(new Blob(['\ufeff', toCsv(rows)], { type: 'text/csv;charset=utf-8' }))
+  Object.assign(document.createElement('a'), { href: url, download: 'pitchkit-prospects.csv' }).click()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
 
 export default function Tracker() {
   const session = useSession()
@@ -17,6 +25,7 @@ export default function Tracker() {
   const [rows, setRows] = useState(null)
   const [pitches, setPitches] = useState([])
   const [form, setForm] = useState(blank)
+  const [filter, setFilter] = useState({ status: '', text: '' })
   const [err, setErr] = useState('')
 
   const load = useCallback(async () => {
@@ -45,6 +54,7 @@ export default function Tracker() {
   const tracked = new Set((rows ?? []).map((r) => r.pitch_slug).filter(Boolean))
   const untracked = pitches.filter((p) => !tracked.has(p.slug))
   const sum = summarize(rows ?? [])
+  const visible = filterProspects(rows ?? [], filter)
 
   return (
     <Shell>
@@ -89,31 +99,52 @@ export default function Tracker() {
             </div>
           )}
 
-          {rows.length === 0 ? canEdit && <p>No prospects yet. <a href="/app">Build a pitch</a> or add one above.</p> : (
-            <div className="table-wrap">
-              <table className="tracker">
-                <thead><tr><th>Business</th><th>Status</th><th>Deal value</th><th>{emailReminders ? 'Next reminder' : 'Follow up'}</th><th><span className="sr-only">Actions</span></th></tr></thead>
-                <tbody>{rows.map((r) => {
+          {rows.length === 0 ? canEdit && <p>No prospects yet. <a href="/app">Build a pitch</a>{discovery && <>, <a href="/discover">find businesses near campus</a></>} or add one above.</p> : (
+            <>
+              <div className="filters">
+                <label className="field"><span>Search</span><input type="search" value={filter.text} onChange={(e) => setFilter({ ...filter, text: e.target.value })} /></label>
+                <label className="field"><span>Show</span>
+                  <select value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })}>
+                    <option value="">All ({rows.length})</option>
+                    {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]} ({sum.byStatus[s]})</option>)}
+                  </select>
+                </label>
+                <button className="linkish" onClick={() => download(visible)}>Download CSV</button>
+              </div>
+              {visible.length === 0 && <p role="status">No prospects match.</p>}
+              {/* Phones show each row as a card, which would drop the table's meaning without explicit roles. */}
+              {visible.length > 0 && <table className="tracker" role="table">
+                <thead role="rowgroup"><tr role="row">{['Business', 'Status', 'Deal value', followUp].map((h) => <th role="columnheader" key={h}>{h}</th>)}<th role="columnheader"><span className="sr-only">Actions</span></th></tr></thead>
+                <tbody role="rowgroup">{visible.map((r) => {
                   const next = nextReminder(r)
                   return (
-                    <tr key={r.id}>
-                      <td>{r.pitch_slug ? <a href={`/p/${r.pitch_slug}`}>{r.business_name}</a> : r.business_name}{r.contact && <div className="small">{r.contact}</div>}</td>
-                      <td>
+                    <tr role="row" key={r.id}>
+                      <td role="cell" className="cell-main">
+                        {r.pitch_slug ? <a href={`/p/${r.pitch_slug}`}>{r.business_name}</a> : r.business_name}
+                        {r.contact && <div className="small links">{contactParts(r.contact).map((c) => (c.href
+                          ? <a key={c.text} href={c.href} {...(/^http/i.test(c.href) && { target: '_blank', rel: 'noopener noreferrer nofollow' })}>{c.text}</a> : <span key={c.text}>{c.text}</span>))}</div>}
+                        {(canEdit || r.notes) && <details>
+                          <summary className="small">{r.notes ? 'Notes' : 'Add notes'}</summary>
+                          <textarea rows={3} maxLength={2000} readOnly={!canEdit} aria-label={`Notes for ${r.business_name}`} defaultValue={r.notes ?? ''}
+                            onBlur={(e) => { const v = e.target.value.trim() || null; if (canEdit && v !== (r.notes ?? null)) run(async () => replace(await updateProspect(r.id, { notes: v }))) }} />
+                        </details>}
+                      </td>
+                      <td role="cell" data-label="Status">
                         <select disabled={!canEdit} aria-label={`Status for ${r.business_name}`} value={r.status} onChange={(e) => run(async () => replace(await updateProspect(r.id, { status: e.target.value })))}>
                           {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
                         </select>
                       </td>
-                      <td>
+                      <td role="cell" data-label="Deal value">
                         <input disabled={!canEdit} aria-label={`Deal value for ${r.business_name}`} inputMode="decimal" defaultValue={r.deal_value ?? ''} key={`${r.id}-${r.deal_value}`}
                           onBlur={(e) => { if (e.target.value !== String(r.deal_value ?? '')) run(async () => replace(await updateProspect(r.id, { deal_value: parseDealValue(e.target.value) }))) }} />
                       </td>
-                      <td className="small">{next && canEdit ? `Day ${next.day} · ${next.at.toLocaleDateString()}` : '—'}</td>
-                      <td><button className="linkish" onClick={() => { if (window.confirm(`Delete ${r.business_name}?`)) run(async () => { await deleteProspect(r.id); setRows((rs) => rs.filter((x) => x.id !== r.id)) }) }}>Delete</button></td>
+                      <td role="cell" className="small" data-label={followUp}>{next && canEdit ? `Day ${next.day} · ${next.at.toLocaleDateString()}` : '—'}</td>
+                      <td role="cell"><button className="linkish" aria-label={`Delete ${r.business_name}`} onClick={() => { if (window.confirm(`Delete ${r.business_name}?`)) run(async () => { await deleteProspect(r.id); setRows((rs) => rs.filter((x) => x.id !== r.id)) }) }}>Delete</button></td>
                     </tr>
                   )
                 })}</tbody>
-              </table>
-            </div>
+              </table>}
+            </>
           )}
         </>
       )}

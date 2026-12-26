@@ -5,19 +5,14 @@ import { savePitch } from './store'
 import { CopyButton, PitchBody } from './PitchBody'
 import PdfButton from './PdfButton'
 import { useMyBrand, useSite } from '../brand/store'
-import { emailReminders } from '../lib/config'
+import { discovery, emailReminders } from '../lib/config'
 import Shell from '../auth/Shell'
 import { useSession } from '../auth/session'
 import { addProspect } from '../tracker/store'
 import { isPro, saveGate } from '../billing/model'
 import { usePlan } from '../billing/store'
+import { readDraft, saveDraft } from './draft'
 import Upgrade from '../billing/Upgrade'
-
-// Keeps the form through sign-up, which can finish in another tab via an email link.
-const DRAFT = 'pk_draft'
-function readDraft() {
-  try { return JSON.parse(localStorage.getItem(DRAFT)) ?? {} } catch { return {} }
-}
 
 const blankProfile = { name: '', school: '', division: '', sport: '', position: '', highlights: '', followers: '' }
 const blankBusiness = { name: '', category: '', location: '', contact: '' }
@@ -58,7 +53,7 @@ export default function Generator() {
     try {
       const slug = await savePitch(profile, business, pitch)
       setLink(`${window.location.origin}/p/${slug}`)
-      try { localStorage.removeItem(DRAFT) } catch { /* storage blocked */ }
+      saveDraft({ profile, business: undefined }) // the next pitch starts with the same athlete
       if (session) refreshPlan().catch(() => {})
       if (session && isPro(plan)) {
         // The link is already saved; a tracker hiccup shouldn't fail the share.
@@ -74,9 +69,7 @@ export default function Generator() {
     }
   }
 
-  function saveDraft() {
-    try { localStorage.setItem(DRAFT, JSON.stringify({ profile, business })) } catch { /* storage blocked */ }
-  }
+  const keep = () => saveDraft({ profile, business })
 
   return (
     <Shell>
@@ -97,6 +90,7 @@ export default function Generator() {
         </fieldset>
         <fieldset>
           <legend>The business</legend>
+          {discovery && <p className="small form-note">Not sure who to ask? <a href="/discover" onClick={keep}>Find businesses near campus</a></p>}
           <Field label="Business name"><input required {...b('name')} /></Field>
           <Field label="Category">
             <select required {...b('category')}><option value="">Choose…</option>{Object.entries(TEMPLATES).map(([k, c]) => <option key={k} value={k}>{c.label}</option>)}</select>
@@ -123,7 +117,7 @@ export default function Generator() {
             <CopyButton text={pitchAsText(pitch)} />
             <PdfButton locked={!isPro(plan)} />
             {gate === 'ok' && <button className="btn btn-primary" onClick={share} disabled={status.s === 'saving'}>{status.s === 'saving' ? 'Saving…' : 'Get a shareable link'}</button>}
-            {gate === 'signin' && <a className="btn btn-primary" href="/login?next=/app" onClick={saveDraft}>Create a free account to share</a>}
+            {gate === 'signin' && <a className="btn btn-primary" href="/login?next=/app" onClick={keep}>Create a free account to share</a>}
           </div>
           {gate === 'upgrade' && !link && <Upgrade>You've used your free pitch. Athlete Pro gives you unlimited pitches, the prospect tracker and PDF export.</Upgrade>}
           {tracked && <p role="status" className="no-print">Added to your <a href="/tracker">tracker</a>. Mark it Sent once you've pitched them.</p>}

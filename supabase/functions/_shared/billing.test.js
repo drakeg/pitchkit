@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import Stripe from 'stripe'
-import { handleBilling, handleStripeEvent, readConfig, subscriptionArgs } from './billing.js'
+import { handleBilling, handleStripeEvent, resyncSubscriptions, readConfig, subscriptionArgs } from './billing.js'
 import { fakeStripe } from './fake-stripe.js'
 
 const env = { STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_PRICE_PRO: 'price_pro', STRIPE_PRICE_TEAM: 'price_team', STRIPE_FOUNDING_COUPON: 'FOUNDING', SITE_URL: 'https://site.test/' }
@@ -92,8 +92,8 @@ test('settings: administrator only, and billing turns on only when Stripe is rea
     const d = db(admin); const r = await handleBilling({ action }, user, { stripe, db: d, cfg: { ...cfg, webhookSecret: 'whsec_x', ...over } })
     return { ...r, set: d.calls.find(([n]) => n === 'set_billing_enabled')?.[1].p_enabled }
   }
-  for (const a of ['settings', 'enable', 'disable']) { const r = await go(a, {}, false); assert.deepEqual([r.status, r.set], [403, undefined]) }
-  assert.deepEqual((await go('settings')).body, { enabled: false, ready: true, problem: null, live: false, unlicensed_teams: 1 })
+  for (const a of ['settings', 'enable', 'disable', 'resync']) { const r = await go(a, {}, false); assert.deepEqual([r.status, r.set], [403, undefined]) }
+  assert.deepEqual((await go('settings')).body, { enabled: false, ready: true, problem: null, live: false, unlicensed_teams: 1, last_resync: null })
   assert.equal((await go('settings', { secretKey: 'sk_live_x' })).body.live, true)
   const unset = { error: 'Billing is not configured yet.' }
   assert.equal((await go('settings', unset, true, null)).body.problem, unset.error)
@@ -110,4 +110,35 @@ test('prices shown come from Stripe; everything else needs billing to be set up'
   const r = await handleBilling({ action: 'prices' }, user, { stripe: fakeStripe(), db: fakeDb(), cfg })
   assert.deepEqual(r.body.team, { amount: 250000, currency: 'usd', interval: 'year', usable: true })
   assert.equal((await handleBilling({ action: 'checkout', plan: 'pro' }, user, { stripe: null, db: fakeDb(), cfg: { error: 'x' } })).status, 503)
+})
+
+test('re-sync: pages through everything, repairs what differs, reports the rest, survives a bad record', async () => {
+  const stripe = fakeStripe(); const end = 1800000000
+  const add = (id, status, over = {}) => { stripe.state.subs[id] = { id, customer: 'cus_1', status, cancel_at_period_end: false, metadata: {}, items: { data: [{ price: { id: 'price_pro' }, current_period_end: end }] }, ...over } }
+  const states = []
+  const row = (id, status, live = true) => states.push({ id, plan: 'pro', status, price_id: 'price_pro', period_end: '2027-01-15T08:00:00+00:00', cancel_at_period_end: false, live })
+  for (let i = 0; i < 250; i++) { add(`sub_${String(i).padStart(3, '0')}`, 'active'); row(`sub_${String(i).padStart(3, '0')}`, 'active') }
+  stripe.state.subs.sub_007.status = 'canceled' // missed cancellation
+  stripe.state.subs.sub_249.cancel_at_period_end = true
+  add('sub_new', 'active'); add('sub_bad', 'active'); add('sub_dead', 'incomplete_expired')
+  add('sub_other', 'active', { items: { data: [{ price: { id: 'price_someone_else' } }] } })
+  row('sub_gone', 'active'); row('sub_gone_ended', 'canceled', false)
+  states.sort((a, b) => (a.id < b.id ? -1 : 1))
+  const synced = []; let recorded
+  const db = { rpc: async (name, a) => {
+    if (name === 'subscription_states') return { data: states.filter((s) => s.id > a.p_after).slice(0, a.p_limit), error: null }
+    if (name === 'record_resync') { recorded = a.p_result; return { data: null, error: null } }
+    if (a.p_subscription_id === 'sub_bad') return { data: null, error: { code: '23514' } }
+    synced.push([a.p_subscription_id, a.p_status]); return { data: [], error: null }
+  } }
+  const n = await resyncSubscriptions({ stripe, db, cfg })
+  assert.deepEqual(synced.sort(), [['sub_007', 'canceled'], ['sub_249', 'active'], ['sub_new', 'active']])
+  assert.deepEqual(n, { checked: 253, fixed: 3, failed: 1, unknown: 1 }); assert.deepEqual(recorded, n)
+})
+
+test('re-sync: a Stripe outage changes and records nothing', async () => {
+  const stripe = fakeStripe(); stripe.subscriptions.list = async () => { throw new Error('down') }
+  const names = []
+  await assert.rejects(resyncSubscriptions({ stripe, cfg, db: { rpc: async (n) => { names.push(n); return { data: [], error: null } } } }))
+  assert.deepEqual(names, ['subscription_states'])
 })

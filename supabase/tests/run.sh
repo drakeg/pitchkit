@@ -12,11 +12,12 @@ $P -o /dev/null -f sprint5.test.sql
 $P -o /dev/null -f sprint6.test.sql
 $P -o /dev/null -f sprint7.test.sql
 $P -o /dev/null -f sprint8.test.sql
+$P -o /dev/null -f starter.test.sql
 node billing.e2e.mjs
 ./concurrency.sh
 # Upgrade path: re-applying the newest migrations keeps the admin and leaves setup closed.
 $P -c "set client_min_messages=warning" $(ls ../migrations/*.sql | tail -2 | sed 's/^/-f /')
-STATE=$($P -tA -c "select (select count(*) from public.admins)::text || ',' || (select count(*) from private.bootstrap_token)::text")
-[ "$STATE" = "1,0" ] || { echo "upgrade test FAILED ($STATE)"; exit 1; }
+[ "$($P -tA -c "select count(*) from public.profiles where is_admin and is_owner")" = 1 ] || { echo "upgrade test FAILED"; exit 1; }
 [ "$($P -tA -c 'select billing_enabled from private.app_settings')" = t ] || { echo "upgrade reset billing settings"; exit 1; }
+./upgrade.sh
 echo "ALL DB TESTS PASSED"

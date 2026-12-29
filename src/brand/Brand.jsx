@@ -10,7 +10,7 @@ export function BrandMark({ brand }) {
 export function Footer() {
   return (
     <p className="small app-footer no-print">
-      Developed by Mad Mallard Solutions · <a href="https://github.com/drakeg/pitchkit/blob/main/LICENSE">MIT License</a>
+      Developed by Mad Mallard Solutions · <a href="https://github.com/drakeg/pitchkit/blob/main/LICENSE">MIT License</a> · <a href="/privacy">Remove your data</a>
     </p>
   )
 }

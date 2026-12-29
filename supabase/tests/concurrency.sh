@@ -3,29 +3,23 @@
 set -uo pipefail
 P="psql -qXtA -U postgres -d pitchkit_test"
 N=12
-$P -v ON_ERROR_STOP=1 >/dev/null <<SQL
-delete from public.admins;
-insert into private.bootstrap_token (singleton) values (true);
-insert into auth.users (id, email) select ('00000000-0000-0000-0001-' || lpad(i::text, 12, '0'))::uuid, 'race' || i || '@example.com' from generate_series(1, $N) i;
-SQL
+$P -c "update public.profiles set is_admin = false, is_owner = false where is_admin" >/dev/null
 claim() { # $1 = user number, $2 = seconds to hold the transaction open
-  $P 2>/dev/null <<SQL
-select set_config('request.jwt.claim.sub', '00000000-0000-0000-0001-$(printf %012d "$1")', false);
-set role authenticated;
+  $P >/dev/null 2>&1 <<SQL
 begin;
-select 'WON' where public.claim_admin();
+insert into auth.users (id, email, raw_user_meta_data)
+values ('00000000-0000-0000-0001-$(printf %012d "$1")', 'race$1@example.com', '{"setup_admin":"true"}');
 select pg_sleep($2);
 commit;
 SQL
 }
-OUT=$(mktemp)
-claim 1 2 >>"$OUT" &        # holds the row lock for 2s
+claim 1 2 &                 # holds the setup lock for 2s
 sleep 0.3
-for i in $(seq 2 $N); do claim "$i" 0 >>"$OUT" & done
+for i in $(seq 2 $N); do claim "$i" 0 & done
 wait
-WINS=$(grep -c WON "$OUT"); ADMINS=$($P -c 'select count(*) from public.admins'); OPEN=$($P -c 'select count(*) from private.bootstrap_token')
-echo "concurrency: wins=$WINS admins=$ADMINS setup_open=$OPEN"
-[ "$WINS" = 1 ] && [ "$ADMINS" = 1 ] && [ "$OPEN" = 0 ] || { echo "concurrency test FAILED"; exit 1; }
+SIGNED_UP=$($P -c "select count(*) from public.profiles where email like 'race%'"); OWNERS=$($P -c 'select count(*) from public.profiles where is_admin and is_owner')
+echo "concurrency: sign-ups=$SIGNED_UP owners=$OWNERS"
+[ "$SIGNED_UP" = "$N" ] && [ "$OWNERS" = 1 ] || { echo "concurrency test FAILED"; exit 1; }
 
 # Parallel saves on the Free plan: exactly one pitch gets through.
 $P -c "update private.app_settings set billing_enabled = true"

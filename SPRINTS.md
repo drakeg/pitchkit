@@ -151,3 +151,19 @@ Sprints run sequentially; scope and dates adjust to capacity. Each sprint record
 **Acceptance:** At 320 px every tracker field is readable and editable without sideways scrolling; a purchase and a cancellation whose webhooks were lost are repaired by the next check, and a key for the wrong Stripe account locks nobody out; a campus search leads to a filled-in pitch in two taps.
 
 **Outcome (PR):** Unit and database tests pass, including lost purchase and cancellation events through the real handlers and database functions with an in-memory Stripe. The finder, tracker, roster and `/admin` were run in Chromium at 320 to 1100 px against a mocked API with sample map data. Not yet run: OpenStreetMap's live servers, a real Stripe account, and the hosted Supabase project.
+
+## Sprint 9 — Shared auth and admin starter
+
+**Goal:** PitchKit uses the same accounts and admin code as the other Mad Mallard apps, without losing anything it already had.
+
+- [x] Sign-in, sign-up, setup, reset and `/admin` from `madmallard-auth-starter`, unchanged in `src/starter/`
+- [x] Existing administrator carried over as owner; setup token table and claim functions removed
+- [x] Emailed sign-in links kept (`/login/link`), and invites still survive sign-up and email confirmation
+- [x] `is_active()` on every `prospects` policy, so a disabled account loses its tracker at once
+- [x] One site name for both admin forms; branding and billing at `/admin/site`
+- [x] Removal requests at `/privacy`, covering leads, invites and shared pitches; refused while a paid plan is live
+- [ ] Apply migration `20261229030000_auth_admin_starter.sql` to the hosted Supabase project, after the Sprint 6 to 8 migrations (needs owner approval; do not apply before)
+
+**Acceptance:** An install with an administrator upgrades with setup closed and that person as owner; a re-run changes nothing; a fresh install has exactly one owner after concurrent setups; a disabled account can't read or change its tracker with a token it already holds.
+
+**Outcome (PR):** Unit and database tests pass, including an upgrade from the Sprint 8 schema. Sign-in, setup, reset, invites, admin and phone widths were run in Chromium against a mocked API. The self-host smoke test covers the real auth server in CI. Not run: the hosted Supabase project.

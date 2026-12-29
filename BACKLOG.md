@@ -39,6 +39,9 @@
 | P2 | Site branding in sign-in and password emails (GoTrue templates) | Sprint 7 | Done for self-hosting (Sprint 7 PR); hosted Supabase templates are set in its dashboard |
 | P2 | Bundle fonts instead of loading Google Fonts | Sprint 6 | Done (Sprint 6 PR) |
 | P1 | Business discovery near campus (map/search) instead of manual entry | Sprint 8 | Done as a list (Sprint 8 PR); a live OpenStreetMap run is open |
+| P1 | Move accounts and admin onto madmallard-auth-starter | Sprint 9 | Done (Sprint 9 PR); hosted migration waits for owner approval |
+| P2 | Drop the unused `public.admins` table | Future | Backlog — after the Sprint 9 release has settled |
+| P2 | Stop reminder emails and team actions for disabled accounts (the tracker is covered) | Future | Backlog |
 | P2 | Map view of discovered businesses (needs a tile source the self-hosted CSP allows) | Future | Backlog |
 | P2 | Pitch templates per business category (pizza, gym, car wash, dentist…) | Sprint 7 | Done (Sprint 7 PR) |
 

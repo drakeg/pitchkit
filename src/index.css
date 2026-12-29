@@ -298,3 +298,21 @@ ul.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--s2
   .tracker select, .tracker input { width: 100%; max-width: none; min-height: 44px; font-size: 1rem; }
   .tracker .linkish, .tracker summary, .links a { min-height: 44px; display: inline-flex; align-items: center; }
 }
+
+/* ---------- Auth starter pages (sign-in, setup, admin) in PitchKit's look ---------- */
+:root {
+  --st-paper: var(--surface); --st-ink: var(--text); --st-muted: var(--muted); --st-accent: var(--accent);
+  --st-line: var(--border); --st-danger: #b42318; --st-font: var(--font-body);
+}
+.st { background: var(--bg); }
+.st h1, .st-brand { font-family: var(--font-head); }
+.st-card { background: var(--surface); border-color: var(--border); border-radius: var(--radius); }
+.st-btn, .st-field input, .st-field select { border-radius: var(--radius); }
+[data-site-logo] .st-brand::before { content: ''; width: var(--site-logo-width); height: 32px; background: var(--site-logo) left center / contain no-repeat; }
+/* One page out of two: the starter's sign-in with our line between its form and footer. */
+.login-page > .st { display: contents; }
+.login-page .st-auth__main { padding-bottom: var(--s3); }
+.login-alt { order: 1; text-align: center; padding-bottom: var(--s6); }
+.login-page .st-footer { order: 2; }
+.st-search .st-btn { border-radius: 0; }
+.site-settings { display: grid; gap: var(--s4); max-width: 640px; }

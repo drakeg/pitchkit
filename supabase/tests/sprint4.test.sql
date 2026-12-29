@@ -68,7 +68,6 @@ do $$ declare r text; f regprocedure; begin
       assert not has_function_privilege(r, f, 'execute'), r || ' can run ' || f;
     end loop;
   end loop;
-  assert not has_function_privilege('anon', 'public.claim_admin()', 'execute');
   assert (select bool_and(relrowsecurity) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'), 'RLS on every table';
 end $$;
 

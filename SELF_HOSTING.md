@@ -29,10 +29,10 @@ docker compose up -d --build
 ### Create the administrator
 
 1. Open `http://192.168.1.20:8080`. A new install goes straight to setup. Enter your email and a password.
-2. Optional: on **Site** (`/admin`), set the name, logo and colors people see on every page, including sign-in.
+2. Optional: on **Admin → Branding and billing** (`/admin/site`), set the name, logo and colors people see on every page, including sign-in.
 3. Optional: on **Team**, create your department, add its own logo and colors, and invite athletes.
 
-**Do this as soon as the site is up.** The first person to finish setup becomes the administrator, so create yours before opening the site to the internet. After that, setup is closed for good and new accounts are ordinary users.
+**Do this as soon as the site is up.** The first person to finish setup becomes the administrator, so create yours before opening the site to the internet. After that, setup is closed and new accounts are ordinary users. Deleting the only administrator's account from the database opens it again.
 
 ## Settings
 
@@ -70,7 +70,7 @@ docker compose exec mailer node index.js --test you@example.com
 
 Once `SMTP_HOST` is set, the app offers sign-in links, forgotten-password links and emailed roster invites, and athletes get a reminder 4 and 10 days after marking a pitch sent. Port 465 uses TLS from the start. On other ports the connection is upgraded to TLS, and the mailer refuses to send a password without it.
 
-- Sign-in, confirmation and password emails show the name, logo and colors from **Site** (`/admin`). A change takes up to a minute. The logo is loaded from your site, so it appears only where the reader can reach `PUBLIC_URL`. If the `functions` service is down, plain versions are sent instead.
+- Sign-in, confirmation and password emails show the name, logo and colors from **Admin → Branding and billing** (`/admin/site`). A change takes up to a minute. The logo is loaded from your site, so it appears only where the reader can reach `PUBLIC_URL`. If the `functions` service is down, plain versions are sent instead.
 - Reminders run once a day. If the machine was off at that time, they go out when it is back. If the mail server is down, they are retried every hour.
 - Turning email on later doesn't flood anyone: a day-10 reminder is dropped after day 20, and existing invites are emailed only when you ask.
 - An invite that can't be delivered is tried five times over about five hours, then shows **Email failed** on `/team`.
@@ -86,7 +86,7 @@ Optional. Without it every feature is free. You need your own [Stripe](https://s
    ./selfhost/stripe-setup.sh --pro 10 --team 900 # or your own prices, in US dollars
    docker compose up -d
    ```
-2. On **Site** (`/admin`), choose **Turn billing on**. It checks the key and prices with Stripe first.
+2. On **Admin → Branding and billing** (`/admin/site`), choose **Turn billing on**. It checks the key and prices with Stripe first.
 3. Buy a plan at `/billing` with card `4242 4242 4242 4242`.
 4. To charge real cards, clear the test data, then run step 1 again with a live key and `--live`:
    ```bash
@@ -193,7 +193,7 @@ docker compose exec db psql -U postgres -d pitchkit
 update auth.users set encrypted_password = extensions.crypt(:'pw', extensions.gen_salt('bf', 10)) where email = lower(:'email');
 ```
 
-No administrator left: `insert into public.admins (user_id) select id from auth.users where email = 'you@example.com';`
+No administrator left: `update public.profiles set is_admin = true, is_owner = true where email = 'you@example.com';`
 
 ## Uninstall
 

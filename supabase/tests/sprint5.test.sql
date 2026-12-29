@@ -8,9 +8,9 @@ end $$;
 create function pg_temp.code(p_sql text) returns text language plpgsql as $$
 begin execute p_sql; return 'ok'; exception when others then return sqlstate; end $$;
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000005a1', 'boss@s5.test'), ('00000000-0000-0000-0000-0000000005a2', 'ann@s5.test');
-create temp table saved_admins as select * from public.admins;
-delete from public.admins;
-insert into public.admins (user_id) values ('00000000-0000-0000-0000-0000000005a1');
+create temp table saved_admins as select id from public.profiles where is_admin;
+update public.profiles set is_admin = false, is_owner = false where is_admin;
+update public.profiles set is_admin = true where id = '00000000-0000-0000-0000-0000000005a1';
 
 -- 1. Anonymous callers get health and nothing else new
 select pg_temp.act_as('anon', null);
@@ -77,5 +77,5 @@ do $$ begin
 end $$;
 reset role;
 delete from auth.users where email like '%@s5.test';
-insert into public.admins select * from saved_admins;
+update public.profiles set is_admin = true, is_owner = true where id in (select id from saved_admins);
 \echo sprint5.test.sql passed

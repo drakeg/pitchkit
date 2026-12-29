@@ -36,8 +36,7 @@ export default function Tracker() {
   }, [])
 
   useEffect(() => {
-    if (session === null) window.location.replace('/login?next=/tracker')
-    else if (session) load()
+    if (session) load()
   }, [session, load])
 
   const run = async (fn) => { setErr(''); try { await fn() } catch (e) { setErr(e.message) } }

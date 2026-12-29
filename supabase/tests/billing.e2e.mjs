@@ -111,13 +111,13 @@ assert.equal(plan(amy).plan, 'team'); assert.equal(plan(amy).team.name, "St. Mar
 assert.deepEqual(shown(), brand, 'renewal brings branding back')
 
 // The administrator turns billing off (everything unlocks) and on again, through the same handler
-psql(`insert into public.admins (user_id) values ('${solo.id}') on conflict do nothing`)
+psql(`update public.profiles set is_admin = true where id = '${solo.id}'`)
 assert.equal((await handleBilling({ action: 'disable' }, jake, deps)).status, 403)
 assert.equal((await handleBilling({ action: 'disable' }, solo, deps)).body.enabled, false)
 assert.equal(save(solo).error, null)
 assert.equal((await handleBilling({ action: 'enable' }, solo, deps)).body.enabled, true)
 assert.equal(save(solo).error.code, 'P0402')
-psql(`delete from public.admins where user_id = '${solo.id}'`)
+psql(`update public.profiles set is_admin = false where id = '${solo.id}'`)
 // Webhooks lost during an outage: the daily check brings the database back in line, once
 const lostCancel = stripe.state.subs[plan(admin).plan === 'team' && Object.keys(stripe.state.subs).findLast((id) => stripe.state.subs[id].metadata.user_id === admin.id)]
 lostCancel.status = 'canceled'
@@ -129,10 +129,10 @@ assert.deepEqual([first.fixed, first.failed], [2, 0])
 assert.deepEqual([plan(solo).plan, plan(admin).plan], ['pro', 'free'])
 assert.equal((await resyncSubscriptions(deps)).fixed, 0, 'nothing left to repair')
 assert.equal((await handleBilling({ action: 'resync' }, jake, deps)).status, 403)
-psql(`insert into public.admins (user_id) values ('${solo.id}') on conflict do nothing`)
+psql(`update public.profiles set is_admin = true where id = '${solo.id}'`)
 assert.equal((await handleBilling({ action: 'resync' }, solo, deps)).body.last_resync.fixed, 0)
 assert.equal((await handleBilling({ action: 'settings' }, solo, deps)).body.last_resync.checked, Object.keys(stripe.state.subs).length)
-psql(`delete from public.admins where user_id = '${solo.id}'`)
+psql(`update public.profiles set is_admin = false where id = '${solo.id}'`)
 // The wrong Stripe account: reported, nobody loses access
 const empty = await resyncSubscriptions({ ...deps, stripe: fakeStripe() })
 assert.deepEqual([empty.unknown > 0, plan(solo).plan], [true, 'pro'])

@@ -27,9 +27,8 @@ export default function Team() {
   }, [])
   const userId = session?.user.id
   useEffect(() => {
-    if (session === null) window.location.replace('/login?next=/team')
-    else if (userId) load()
-  }, [session, userId, load])
+    if (userId) load()
+  }, [userId, load])
 
   const run = async (fn) => {
     setBusy(true); setMsg(null)

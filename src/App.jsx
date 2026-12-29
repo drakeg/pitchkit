@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from './lib/supabase'
 import { getRef, recordVisit } from './lib/analytics'
+import { recordView } from './starter'
 
 const CTA = 'Get my first pitch free'
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
@@ -241,7 +242,8 @@ function Faq() {
 export default function App() {
   const [modal, setModal] = useState(null)
   useReveal()
-  useEffect(() => { recordVisit() }, [])
+  // recordVisit feeds the signup_funnel view, recordView feeds /admin/stats
+  useEffect(() => { recordVisit(); recordView('/') }, [])
   const openModal = (source, tier = null) => setModal({ source, tier })
 
   return (
@@ -399,7 +401,7 @@ export default function App() {
         <div className="wrap small">
           <span>© 2026 PitchKit</span>
           <span>Built for D2, D3, NAIA, and JUCO athletes.</span>
-          <span>Developed by Mad Mallard Solutions · <a href="https://github.com/drakeg/pitchkit/blob/main/LICENSE">MIT License</a></span>
+          <span>Developed by Mad Mallard Solutions · <a href="https://github.com/drakeg/pitchkit/blob/main/LICENSE">MIT License</a> · <a href="/privacy">Remove your data</a></span>
         </div>
       </footer>
 

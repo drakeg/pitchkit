@@ -15,10 +15,6 @@ export default function Billing() {
   // Stripe's webhook usually lands within seconds of the redirect back.
   const [waiting, setWaiting] = useState(params.get('checkout') === 'success')
 
-  useEffect(() => {
-    if (session === null) window.location.replace(`/login?next=${encodeURIComponent(`/billing${window.location.search}`)}`)
-  }, [session])
-
   const userId = session?.user.id
   const [prices, setPrices] = useState(null)
   const selling = !!userId && plan?.billing_enabled === true

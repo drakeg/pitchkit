@@ -41,14 +41,16 @@ curl -s $URL/config.js | grep -q 'selfHosted: true, email: false' || fail "confi
 curl -sI $URL/ | grep -qi '^content-security-policy:' || fail "security headers"
 
 step "first-run setup"
-eq "$(rpc setup_status '{}' | jq .needs_setup)" true "needs setup"
-ADMIN=$(auth signup '{"email":"admin@smoke.test","password":"correct-horse-1"}' | jq -r .access_token)
+eq "$(rpc admin_exists '{}')" false "needs setup"
+eq "$(rpc site_info '{}' | jq .needs_setup)" true "the app opens setup"
+SETUP='"data":{"setup_admin":"true"}' # what /setup sends
+ADMIN=$(auth signup "{\"email\":\"admin@smoke.test\",\"password\":\"correct-horse-1\",$SETUP}" | jq -r .access_token)
 [ "$ADMIN" != null ] || fail "sign up"
-eq "$(status "$URL/rest/v1/rpc/claim_admin" -H 'Content-Type: application/json' -d '{}')" 401 "anonymous claim"
-eq "$(rpc claim_admin '{}' "$ADMIN")" true "claim"
-eq "$(rpc setup_status '{}' | jq .needs_setup)" false "setup closed"
-LATE=$(auth signup '{"email":"late@smoke.test","password":"correct-horse-9"}' | jq -r .access_token)
-eq "$(rpc claim_admin '{}' "$LATE" | jq -r .code)" 42501 "second claim"
+eq "$(rpc is_owner '{}' "$ADMIN")" true "first account owns the site"
+eq "$(rpc admin_exists '{}')" true "setup closed"
+LATE=$(auth signup "{\"email\":\"late@smoke.test\",\"password\":\"correct-horse-9\",$SETUP}" | jq -r .access_token)
+eq "$(rpc is_admin '{}' "$LATE")" false "second setup"
+eq "$(rpc admin_users '{}' "$LATE" | jq -r .code)" 42501 "user list is for administrators"
 
 step "pitches and branding"
 ANON=$(rpc create_pitch "$PITCH" | jq -r .)
@@ -79,6 +81,18 @@ eq "$(status "$URL/brand/logo")" 404 "no logo yet"
 rpc set_site_branding '{"p_name":"City Sports","p_logo":"data:image/png;base64,iVBORw0KGgo=","p_primary":"#0000aa","p_secondary":null}' "$ADMIN" >/dev/null
 eq "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$URL/brand/logo")" "200 image/png" "site logo for emails"
 
+step "disabled accounts and removal requests"
+GONE=$(auth signup '{"email":"gone@smoke.test","password":"correct-horse-4"}' | jq -r .access_token)
+GONE_ID=$(rpc admin_users '{"q":"gone@"}' "$ADMIN" | jq -r '.[0].user_id')
+prospect() { curl -s -o /dev/null -w '%{http_code}' "$URL/rest/v1/prospects" -H "Authorization: Bearer $GONE" -H 'Content-Type: application/json' -d '{"business_name":"Cafe"}'; }
+eq "$(prospect)" 201 "tracker before disabling"
+rpc admin_set_disabled "{\"target\":\"$GONE_ID\",\"disabled\":true}" "$ADMIN" >/dev/null
+eq "$(prospect)" 403 "tracker with a token from before disabling"
+eq "$(auth 'token?grant_type=password' '{"email":"gone@smoke.test","password":"correct-horse-4"}' | jq -r '.access_token // "none"')" none "disabled sign-in"
+eq "$(status "$URL/rest/v1/removal_requests" -H 'apikey: self-hosted' -H 'Prefer: return=minimal' -H 'Content-Type: application/json' -d '{"email":"gone@smoke.test"}')" 201 "removal request"
+rpc admin_handle_removal '{"request_id":1,"delete_data":true}' "$ADMIN" >/dev/null
+eq "$(psql_ -d pitchkit -c "select count(*) from auth.users where email = 'gone@smoke.test'")" 0 "account deleted"
+
 step "closed doors"
 for f in due_reminders claim_invite_emails subscription_states; do
   eq "$(status "$URL/rest/v1/rpc/$f" -H 'Content-Type: application/json' -d '{}')" 401 "anonymous call of $f"
@@ -86,7 +100,7 @@ done
 NOBODY='"p_user_id":"00000000-0000-0000-0000-000000000000"'
 eq "$(status "$URL/rest/v1/rpc/billing_settings" -H 'Content-Type: application/json' -d "{$NOBODY}")" 401 "anonymous call of billing_settings"
 eq "$(rpc set_billing_enabled "{$NOBODY,\"p_enabled\":true}" "$ADMIN" | jq -r .code)" 42501 "billing switch straight from a browser"
-for t in leads pitches teams subscriptions; do
+for t in leads pitches teams subscriptions profiles removal_requests; do
   eq "$(status "$URL/rest/v1/$t" -H 'apikey: self-hosted' -H 'Authorization: Bearer self-hosted')" 401 "anonymous read of $t"
 done
 eq "$(status "$URL/auth/v1/admin/users")" 404 "auth admin API"

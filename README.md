@@ -8,7 +8,7 @@
 
 Local sponsor pitches for small-college athletes. PitchKit helps D2, D3, NAIA and JUCO athletes turn their profile into a clear, priced offer a nearby business can say yes to, then keeps them following up until the deal closes.
 
-**Status:** Sprint 7 — pitch builder with a template per business category, accounts, prospect tracker, Stripe test-mode billing, Team License rosters, department and site branding, and Docker Compose self-hosting with reminder emails (see [SPRINTS.md](SPRINTS.md)). The landing page at **https://pitchkit-topaz.vercel.app** still collects founding-user signups.
+**Status:** Sprint 9 — pitch builder with a template per business category, business finder, accounts, an admin area, prospect tracker, Stripe test-mode billing, Team License rosters, department and site branding, and Docker Compose self-hosting with reminder emails (see [SPRINTS.md](SPRINTS.md)). The landing page at **https://pitchkit-topaz.vercel.app** still collects founding-user signups.
 
 ## Plans (as shown on the landing page)
 
@@ -45,7 +45,9 @@ Local sponsor pitches for small-college athletes. PitchKit helps D2, D3, NAIA an
 
 ## Accounts, tracker and reminders (Sprint 3)
 
-- `/login` — email + password or emailed magic link (Supabase Auth; passwords are hashed by Supabase, min 8 chars)
+- `/login`, `/signup` — email + password (Supabase Auth; passwords are hashed by Supabase, min 8 chars). `/login/link` emails a sign-in link instead.
+- `/admin` — users (disable, make admin), stats, removal requests, settings, activity, and **Branding and billing** (`/admin/site`)
+- `/privacy` — form to ask for removal of an account and its data
 - `/tracker` — prospect tracker: business, status (drafted / sent / follow-up / yes / no), deal value, pipeline and won totals, notes, search and CSV download. Rows are owner-only by RLS. Signed-in pitches are saved to the account and added to the tracker automatically.
 - **Download PDF** on the pitch builder and pitch pages opens the print dialog with print styles, so *Save as PDF* gives a clean pitch.
 - `create_pitch` is rate-limited per hour: 20 per anonymous IP, 60 per account, 2,000 site-wide (error `P0429`).
@@ -54,14 +56,20 @@ Local sponsor pitches for small-college athletes. PitchKit helps D2, D3, NAIA an
 
 A fresh database has no administrator and ships no default credentials.
 
-1. Open `/setup` right after deploying and create the administrator account (or sign in and confirm). There is no token or code. A self-hosted install opens this page by itself.
-2. The first person to finish becomes the administrator and setup closes in the same statement, so concurrent attempts produce exactly one. Later sign-ups are ordinary users.
+1. Open `/setup` right after deploying and create the administrator account. There is no token or code. A self-hosted install opens this page by itself.
+2. The first person to finish becomes the owner and setup closes in the same transaction, so concurrent attempts produce exactly one. Later sign-ups are ordinary users. The owner can make others administrators at `/admin`.
 
-**Do it before sharing the address**, because until then anyone who opens `/setup` can claim the site. Re-running migrations, redeploying or removing the administrator never reopens setup. **Recovery** (lost admin): as the database owner run `insert into public.admins (user_id) select id from auth.users where email = 'you@example.com';`, or to reopen setup: `delete from public.admins; insert into private.bootstrap_token default values;`.
+**Do it before sharing the address**, because until then anyone who opens `/setup` can claim the site. Re-running migrations and redeploying never reopen setup. **Deleting the only administrator's account from the database or the Supabase dashboard does**, so make someone else the owner first.
+
+**Recovery** (lost administrator), as the database owner, for an existing account: `update public.profiles set is_admin = true, is_owner = true where email = 'you@example.com';`
+
+### Accounts and the auth starter
+
+Sign-in, sign-up, setup, password reset and `/admin` come from [madmallard-auth-starter](https://github.com/drakeg/madmallard-auth-starter), copied unchanged into `src/starter/`. To update, replace that folder; keep PitchKit's changes in `src/starter.config.js` and `src/auth/`. Roles are in `public.profiles`. The older `public.admins` table is no longer read.
 
 ### Forgotten password
 
-`/forgot` emails a link that opens `/reset`, where the person sets a new password. Their other devices are signed out. On Supabase, allow `https://<your-site>/**` under Auth → URL Configuration.
+`/reset` emails a link that opens the same page, where the person sets a new password. Their other devices are signed out. On Supabase, allow `https://<your-site>/**` under Auth → URL Configuration.
 
 ### Reminders
 
@@ -108,7 +116,7 @@ A failed payment (`past_due`) keeps access while Stripe retries the card. When a
    supabase functions deploy billing --no-verify-jwt
    supabase functions deploy stripe-webhook --no-verify-jwt
    ```
-3. On `/admin`, choose **Turn billing on**. It checks the key, prices and webhook secret first. Turn it off there to unlock everything again.
+3. On `/admin/site`, choose **Turn billing on**. It checks the key, prices and webhook secret first. Turn it off there to unlock everything again.
 
    Self-hosted installs use `./selfhost/stripe-setup.sh` instead of steps 1 and 2 ([guide](SELF_HOSTING.md#charge-for-plans)).
 4. Buy with card `4242 4242 4242 4242` at `/billing`.
@@ -125,7 +133,7 @@ Keep **Confirm email** on in Supabase Auth: invites and founding pricing rely on
 
 ### Daily Stripe check
 
-Stripe retries a failed webhook for up to three days. For longer outages, a daily check compares every subscription with Stripe and corrects what differs. A plan Stripe doesn't list is reported on `/admin`, not ended, because the usual cause is a key for another account. **Check with Stripe now** on `/admin` runs it at any time. Self-hosted installs run it at start and daily by themselves. Hosted:
+Stripe retries a failed webhook for up to three days. For longer outages, a daily check compares every subscription with Stripe and corrects what differs. A plan Stripe doesn't list is reported on `/admin/site`, not ended, because the usual cause is a key for another account. **Check with Stripe now** on `/admin/site` runs it at any time. Self-hosted installs run it at start and daily by themselves. Hosted:
 
 ```bash
 supabase functions deploy billing-resync --no-verify-jwt   # checks x-cron-secret itself; uses CRON_SECRET and the billing secrets
@@ -148,7 +156,7 @@ On `/team`, the Team License owner sets a school name, logo and two colors. They
 
 ## Site branding (Sprint 6)
 
-On `/admin`, the administrator sets a name, logo and colors for the whole install. They show on signed-out pages, in the app, on shared pitches, in reminder footers and, on self-hosted installs, in sign-in and password emails wherever no department branding applies. The hosted landing page keeps the PitchKit brand.
+On `/admin/site`, an administrator sets a name, logo and colors for the whole install. They show on signed-out pages, in the app, on shared pitches, in reminder footers and, on self-hosted installs, in sign-in and password emails wherever no department branding applies. The hosted landing page keeps the PitchKit brand. The name is the same one as on `/admin/settings`; the logo address and accent color there change only the sign-in and admin pages.
 
 ## Self-hosting
 
@@ -208,7 +216,7 @@ vercel --prod
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs lint, unit tests and the build, `npm run test:db` on Postgres 15, 17 and 19, and `npm run test:selfhost` on pushes to `main` and on PRs.
 
-`npm run test:db` applies every migration to a throwaway local Postgres (15+; set `PGHOST`/`PGPORT`, user `postgres`) with a small Supabase stub, then tests first-run setup (repeat, 12-way concurrent claim, upgrade re-run), tracker RLS, day-4/day-10 reminder scheduling, `create_pitch` rate limits, plan gating, and the purchase, upgrade, cancel and roster invite flows, the daily Stripe check, business search limits, branding, the invite email queue and the health check (needs `npm ci`; Stripe is simulated in memory).
+`npm run test:db` applies every migration to a throwaway local Postgres (15+; set `PGHOST`/`PGPORT`, user `postgres`) with a small Supabase stub, then tests first-run setup (repeat, 12-way concurrent, moving an older install onto the auth starter, re-run), tracker RLS, day-4/day-10 reminder scheduling, `create_pitch` rate limits, plan gating, and the purchase, upgrade, cancel and roster invite flows, the daily Stripe check, business search limits, branding, the invite email queue and the health check (needs `npm ci`; Stripe is simulated in memory).
 
 `npm run test:selfhost` builds the Compose stack in a clean checkout and checks install, first-run setup, branding, email confirmation, password links, invites, reminders, backup and restore, restarts, a database outage, billing guards and the Postgres 17 to 19 upgrade (needs Docker, `curl` and `jq`).
 

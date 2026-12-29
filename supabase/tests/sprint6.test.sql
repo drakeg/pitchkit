@@ -1,4 +1,4 @@
--- Sprint 6: setup stays closed, install-wide branding, emailed roster invites.
+-- Sprint 6: install-wide branding, emailed roster invites.
 \set ON_ERROR_STOP 1
 create function pg_temp.act_as(p_role text, p_uid text) returns void language plpgsql as $$
 begin
@@ -9,28 +9,12 @@ create function pg_temp.code(p_sql text) returns text language plpgsql as $$
 begin execute p_sql; return 'ok'; exception when others then return sqlstate; end $$;
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000006a1', 'boss@s6.test'),
   ('00000000-0000-0000-0000-0000000006a2', 'ann@s6.test'), ('00000000-0000-0000-0000-0000000006a3', 'other@s6.test');
-create temp table saved_admins as select * from public.admins;
+create temp table saved_admins as select id from public.profiles where is_admin;
 create temp table saved_settings as select billing_enabled from private.app_settings;
-delete from public.admins;
+update public.profiles set is_admin = false, is_owner = false where is_admin;
 update private.app_settings set billing_enabled = false;
 
--- 1. Removing the administrator does not reopen setup; an admin added by hand closes it
-select pg_temp.act_as('authenticated', '00000000-0000-0000-0000-0000000006a2');
-do $$ begin
-  assert not (public.site_info() ->> 'needs_setup')::boolean;
-  assert pg_temp.code('select public.claim_admin()') = '42501';
-end $$;
-reset role;
-insert into private.bootstrap_token default values;
-do $$ begin assert (public.site_info() ->> 'needs_setup')::boolean, 'operator can reopen setup'; end $$;
-insert into public.admins (user_id) values ('00000000-0000-0000-0000-0000000006a1');
-select pg_temp.act_as('authenticated', '00000000-0000-0000-0000-0000000006a2');
-do $$ begin
-  assert not (public.setup_status() ->> 'needs_setup')::boolean;
-  assert pg_temp.code('select public.claim_admin()') = '42501';
-end $$;
-reset role;
-delete from private.bootstrap_token;
+update public.profiles set is_admin = true where id = '00000000-0000-0000-0000-0000000006a1';
 
 -- 2. Install-wide branding: everyone sees it, only the administrator sets it
 select pg_temp.act_as('anon', null);
@@ -127,6 +111,7 @@ end $$;
 
 delete from auth.users where email like '%@s6.test';
 delete from public.pitches where business ->> 'name' = 'Biz' and user_id is null;
-update private.app_settings set site_name = null, color_primary = null, billing_enabled = (select billing_enabled from saved_settings);
-insert into public.admins select * from saved_admins;
+update public.app_settings set app_name = null;
+update private.app_settings set color_primary = null, billing_enabled = (select billing_enabled from saved_settings);
+update public.profiles set is_admin = true, is_owner = true where id in (select id from saved_admins);
 \echo sprint6.test.sql passed

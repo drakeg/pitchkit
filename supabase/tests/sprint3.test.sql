@@ -1,47 +1,39 @@
 -- Sprint 3 database tests. Run via supabase/tests/run.sh on a disposable local Postgres.
 \set ON_ERROR_STOP 1
-insert into auth.users (id, email) values
-  ('00000000-0000-0000-0000-00000000000a', 'a@example.com'),
-  ('00000000-0000-0000-0000-00000000000b', 'b@example.com');
-
 create function pg_temp.act_as(p_role text, p_uid text) returns void language plpgsql as $$
 begin
   perform set_config('request.jwt.claim.sub', coalesce(p_uid, ''), false);
   execute format('set role %I', p_role);
 end $$;
 
--- 1. Fresh install: setup is open
-do $$ begin
-  assert (public.setup_status() ->> 'needs_setup')::boolean, 'fresh install should need setup';
-  assert (select count(*) from private.bootstrap_token) = 1, 'one open setup';
-end $$;
-
--- 2. Anonymous callers cannot claim
+-- 1. Fresh install: setup is open, and an ordinary sign-up does not take it
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000000b', 'b@example.com');
 select pg_temp.act_as('anon', null);
 do $$ begin
-  begin perform public.claim_admin(); raise exception 'anon claimed';
-  exception when insufficient_privilege then null; end;
+  assert (public.site_info() ->> 'needs_setup')::boolean, 'fresh install should need setup';
+  assert not public.admin_exists();
 end $$;
 reset role;
 
--- 3. User A becomes admin; setup closes; B cannot claim
-select pg_temp.act_as('authenticated', '00000000-0000-0000-0000-00000000000a');
-select public.claim_admin() as claimed \gset
-reset role;
+-- 2. The first sign-up from /setup becomes the owner; a later one is an ordinary user
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-00000000000a', 'a@example.com', '{"setup_admin":"true"}'),
+  ('00000000-0000-0000-0000-00000000000d', 'late@example.com', '{"setup_admin":"true"}');
+do $$ begin
+  assert (select array_agg(email) from public.profiles where is_admin and is_owner) = array['a@example.com'], 'exactly one owner';
+  assert (select count(*) from public.profiles where is_admin) = 1;
+end $$;
+
+-- 3. Setup is closed, and nobody can promote themselves
 select pg_temp.act_as('authenticated', '00000000-0000-0000-0000-00000000000b');
-\set QUIET on
 do $$ begin
-  begin perform public.claim_admin(); raise exception 'claimed twice';
-  exception when insufficient_privilege then null; end;
   assert not public.is_admin(), 'B must not be admin';
-  assert not (public.setup_status() ->> 'needs_setup')::boolean, 'setup should be closed';
+  assert not (public.site_info() ->> 'needs_setup')::boolean, 'setup should be closed';
+  begin update public.profiles set is_admin = true; raise exception 'promoted';
+  exception when insufficient_privilege then null; end;
 end $$;
 reset role;
-do $$ begin
-  assert (select count(*) from public.admins) = 1, 'exactly one admin';
-  assert (select count(*) from private.bootstrap_token) = 0, 'setup row consumed';
-  assert not exists (select 1 from public.admins where user_id = '00000000-0000-0000-0000-00000000000b');
-end $$;
+delete from auth.users where email = 'late@example.com';
 
 -- 4. Prospect tracker: owner-only rows, server-owned reminder bookkeeping
 select pg_temp.act_as('authenticated', '00000000-0000-0000-0000-00000000000a');

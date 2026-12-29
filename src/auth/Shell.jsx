@@ -26,7 +26,7 @@ export default function Shell({ children, brand: override }) {
           {discovery && <a href="/discover">Find businesses</a>}
           {session && <a href="/tracker">Tracker</a>}
           {session && (plan?.team?.role === 'owner' || mine.can_create_team) && <a href="/team">Team</a>}
-          {session && mine.is_admin && <a href="/admin">Site</a>}
+          {session && mine.is_admin && <a href="/admin">Admin</a>}
           {session && plan?.billing_enabled && <a href="/billing">Plan</a>}
           {session === null && <a href={`/login?next=${encodeURIComponent(window.location.pathname)}`}>Sign in</a>}
           {session && <button className="linkish" onClick={() => signOut().then(() => { clearDraft(); window.location.href = '/' })}>Sign out</button>}

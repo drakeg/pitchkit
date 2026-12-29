@@ -15,7 +15,7 @@ function ColorField({ label, value, fallback, onChange }) {
 }
 
 // `value` is { name, logo, primary, secondary }; `fallbackName` shows while the name is empty.
-export default function BrandingForm({ value, fallbackName, nameLabel, intro, busy, onSave }) {
+export default function BrandingForm({ value, fallbackName, nameLabel, nameMax = 120, intro, busy, onSave }) {
   const [b, setB] = useState(value)
   const [err, setErr] = useState('')
   const set = (patch) => { setErr(''); setB((old) => ({ ...old, ...patch })) }
@@ -32,7 +32,7 @@ export default function BrandingForm({ value, fallbackName, nameLabel, intro, bu
     <form className="card stack" onSubmit={(e) => { e.preventDefault(); onSave(b) }}>
       <h2 className="h3">Branding</h2>
       <p className="small">{intro}</p>
-      <label className="field"><span>{nameLabel}</span><input maxLength={120} placeholder={fallbackName} value={b.name ?? ''} onChange={(e) => set({ name: e.target.value })} /></label>
+      <label className="field"><span>{nameLabel}</span><input maxLength={nameMax} placeholder={fallbackName} value={b.name ?? ''} onChange={(e) => set({ name: e.target.value })} /></label>
       <label className="field"><span>Logo (PNG or JPEG)</span><input type="file" accept="image/*" onChange={pick} /></label>
       {b.logo && <button type="button" className="linkish" onClick={() => set({ logo: null })}>Remove logo</button>}
       <ColorField label="Main color" value={b.primary} fallback={DEFAULTS.primary} onChange={(primary) => set({ primary })} />

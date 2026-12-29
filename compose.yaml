@@ -61,7 +61,7 @@ services:
       auth: { condition: service_healthy } # creates auth.users, which the schema references
 
   auth: # accounts and password hashing (MIT)
-    image: supabase/gotrue:v2.200.0
+    image: supabase/gotrue:v2.201.0
     restart: unless-stopped
     environment:
       GOTRUE_API_HOST: 0.0.0.0

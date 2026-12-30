@@ -1,12 +1,9 @@
 import { lazy, useEffect, useRef } from 'react'
 import App from './App.jsx'
 import { EmailLink, LoginPage, NoResetEmail } from './auth/EmailLink'
-import { rememberNext, takeNext } from './auth/next'
 import { useSiteLook } from './brand/look'
 import { emailLinks, selfHosted } from './lib/config'
-import { supabase } from './lib/supabase'
-import { RequireAuth, navigate, starterRoute, useAuth, usePath } from './starter'
-import { config } from './starter.config'
+import { RequireAuth, navigate, starterRoute, usePath } from './starter'
 
 const Generator = lazy(() => import('./pitch/Generator.jsx'))
 const PitchView = lazy(() => import('./pitch/PitchView.jsx'))
@@ -35,7 +32,6 @@ function pageFor(path) {
 
 export default function Routes() {
   const path = usePath()
-  const { session } = useAuth()
   const title = useRef(document.title)
   useSiteLook()
 
@@ -47,23 +43,8 @@ export default function Routes() {
   useEffect(() => { if (!isAuth) document.title = title.current }, [isAuth])
 
   useEffect(() => {
-    rememberNext(path, window.location.search)
     if (path === '/forgot') navigate('/reset', { replace: true }) // the address before the starter
   }, [path])
-  useEffect(() => {
-    if (!session || path !== config.appPath) return
-    const next = takeNext()
-    if (next) navigate(next, { replace: true })
-  }, [session, path])
-
-  // A new password signs out whoever else was using the old one.
-  useEffect(() => {
-    if (!supabase) return
-    const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'USER_UPDATED') setTimeout(() => supabase.auth.signOut({ scope: 'others' }), 0)
-    })
-    return () => data.subscription.unsubscribe()
-  }, [])
 
   return auth ?? pageFor(path)
 }

@@ -1,6 +1,10 @@
 {
+  "functions": { "api/index.js": { "maxDuration": 90 } },
+  "crons": [{ "path": "/api/cron", "schedule": "0 14 * * *" }],
   "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api" },
     { "source": "/healthz", "destination": "/api/health" },
+    { "source": "/brand/logo", "destination": "/api/logo" },
     { "source": "/((?!assets/|api/|.*\\..*).*)", "destination": "/index.html" }
   ]
 }

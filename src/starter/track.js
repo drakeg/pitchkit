@@ -46,6 +46,6 @@ export function recordView(path = window.location.pathname) {
     if (sessionStorage.getItem(key)) return
     sessionStorage.setItem(key, '1')
   } catch { /* storage blocked: still count */ }
-  anonInsert('page_views', { path: path.slice(0, 40), source: UTM.source, medium: UTM.medium, campaign: UTM.campaign, variant: VARIANT }, { keepalive: true })
+  anonInsert('page_views', { path: path.slice(0, 40), source: UTM.source, medium: UTM.medium, campaign: UTM.campaign, variant: VARIANT })
     .catch(() => {})
 }

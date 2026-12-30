@@ -20,8 +20,9 @@ export function contrastOnWhite(hex) {
   return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)
 }
 
-// Supabase error messages are fine for developers; everyone else gets plain ones.
+// Plain words for sign-in errors.
 export function friendly(err) {
+  if (['rate_limit', 'link_expired', 'signup_disabled', 'no_email'].includes(err?.code)) return err.message
   const m = (err?.message || '').toLowerCase()
   if (m.includes('invalid login')) return 'That email and password don\'t match an account.'
   if (m.includes('email not confirmed')) return 'Confirm your email first. Check your inbox for the link we sent.'

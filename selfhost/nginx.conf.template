@@ -1,8 +1,6 @@
 # Rendered by the nginx image's envsubst step. Only ${UPPER_CASE} names are ours.
 map "${SMTP_HOST}" $email_enabled { "" false; default true; }
 map "${DISCOVERY}" $discovery_enabled { "off" false; default true; }
-# The app's placeholder API key is not a login; PostgREST would reject it as a bad JWT.
-map $http_authorization $api_authorization { "Bearer self-hosted" ""; default $http_authorization; }
 
 server {
   listen 80;
@@ -17,9 +15,7 @@ server {
   real_ip_recursive on;
 
   # Variables make nginx re-resolve the names after a container is recreated.
-  set $auth_upstream ${AUTH_UPSTREAM};
-  set $rest_upstream ${REST_UPSTREAM};
-  set $functions_upstream ${FUNCTIONS_UPSTREAM};
+  set $api_upstream ${API_UPSTREAM};
 
   add_header X-Content-Type-Options nosniff always;
   add_header Referrer-Policy strict-origin-when-cross-origin always;
@@ -40,10 +36,8 @@ server {
   # Readiness: the API can query a migrated database. Point monitoring here.
   location = /healthz {
     access_log off;
-    rewrite ^ /rpc/health break;
-    proxy_pass http://$rest_upstream;
-    proxy_set_header Host $http_host;
-    proxy_set_header Authorization "";
+    rewrite ^ /api/health break;
+    proxy_pass http://$api_upstream;
     proxy_read_timeout 5s;
     proxy_intercept_errors on;
     error_page 400 401 403 404 500 502 503 504 =503 @unhealthy;
@@ -60,38 +54,18 @@ server {
     return 200 'window.__PITCHKIT__ = { selfHosted: true, email: $email_enabled, discovery: $discovery_enabled }';
   }
 
-  location ^~ /auth/v1/admin { return 404; }
-  location ^~ /auth/v1/ {
-    rewrite ^/auth/v1/(.*)$ /$1 break;
-    proxy_pass http://$auth_upstream;
-  }
-  location ^~ /rest/v1/ {
-    rewrite ^/rest/v1/(.*)$ /$1 break;
-    proxy_pass http://$rest_upstream;
-    proxy_set_header Host $http_host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $remote_addr;
-    proxy_set_header Authorization $api_authorization;
-  }
-
-  # Only these four paths of the functions service are public.
-  location = /functions/v1/billing {
-    rewrite ^ /billing break;
-    proxy_pass http://$functions_upstream;
-  }
-  location = /functions/v1/stripe-webhook {
-    rewrite ^ /stripe-webhook break;
-    proxy_pass http://$functions_upstream;
-  }
-  location = /functions/v1/discover {
-    rewrite ^ /discover break;
-    proxy_pass http://$functions_upstream;
+  location ^~ /api/ {
+    proxy_pass http://$api_upstream;
     proxy_read_timeout 75s; # the map servers can be slow
   }
-  location ^~ /functions/ { return 404; }
+  # The webhook address that Stripe setups from before Sprint 10 use.
+  location = /functions/v1/stripe-webhook {
+    rewrite ^ /api/stripe-webhook break;
+    proxy_pass http://$api_upstream;
+  }
   location = /brand/logo {
-    rewrite ^ /logo break;
-    proxy_pass http://$functions_upstream;
+    rewrite ^ /api/logo break;
+    proxy_pass http://$api_upstream;
   }
 
   location ^~ /assets/ {

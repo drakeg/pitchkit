@@ -1,7 +1,7 @@
 import { useAuth } from '../starter'
-import { supabase } from '../lib/supabase'
+import { auth } from '../lib/api'
 
 // undefined = still loading, null = signed out, object = session
 export const useSession = () => useAuth().session
 
-export function signOut() { return supabase?.auth.signOut() }
+export const signOut = () => auth.signOut()

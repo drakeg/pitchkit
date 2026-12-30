@@ -1,18 +1,15 @@
 # Self-hosting PitchKit
 
-Runs on one machine with Docker. No Vercel, Supabase or Mad Mallard account is needed.
+Runs on one machine with Docker. No account with any other company is needed, sign-in included.
 
 ## What runs
 
 | Service | Image | Job |
 | --- | --- | --- |
-| `web` | built from this repo (nginx) | Serves the app and forwards `/auth/v1`, `/rest/v1` and `/functions/v1`. The only service with an open port |
+| `web` | built from this repo (nginx) | Serves the app and forwards `/api`. The only service with an open port |
 | `db` | `postgres:19-alpine` | All data, in the `db-data` volume |
-| `auth` | `supabase/gotrue` | Accounts and password hashing |
-| `rest` | `postgrest/postgrest` | API over the database functions |
-| `mailer` | built from this repo (Node) | Roster invites and day-4/day-10 reminder emails. Idle until SMTP is set up |
-| `functions` | built from this repo (Node) | Your branding in sign-in and password emails, [business search](#business-search), and [billing](#charge-for-plans) once you connect Stripe |
-| `db-roles`, `migrate` | `postgres:19-alpine` | Run once on each start, then exit |
+| `api` | built from this repo (Node) | Accounts and sign-in, all data access, [email](#email) and its daily reminders, [business search](#business-search), and [billing](#charge-for-plans) once you connect Stripe |
+| `migrate` | same as `api` | Creates or updates the tables on each start, then exits |
 
 You need Docker with Compose v2, `openssl`, and internet access for the first build. CI tests this on Linux x86-64. Other platforms, Kubernetes and ECS are untested.
 
@@ -45,8 +42,7 @@ Edit `.env`, then run `docker compose up -d`.
 | `BIND_ADDRESS` | `0.0.0.0` | `127.0.0.1` keeps the port off the network (use behind a reverse proxy) |
 | `TRUSTED_PROXY` | `127.0.0.1` | CIDR of a reverse proxy whose `X-Forwarded-For` is believed |
 | `POSTGRES_PASSWORD` | generated | Set when the database is first created; editing it later doesn't change the database |
-| `API_DB_PASSWORD`, `AUTH_DB_PASSWORD` | generated | Service logins. To rotate, edit and run `docker compose up -d`. Letters and digits only |
-| `JWT_SECRET` | generated | Signs sessions. Changing it signs everyone out |
+| `API_DB_PASSWORD`, | generated | Service logins. To rotate, edit and run `docker compose up -d`. Letters and digits only |
 | `EMAIL_AUTOCONFIRM` | `true` | `true`: accounts work without confirming the address. Set `false` on the internet |
 | `DISABLE_SIGNUP` | `false` | `true` stops new registrations |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_SENDER_NAME` | empty, port `587` | Mail server for all email. Needs at least `SMTP_HOST` and `SMTP_FROM`. See [Email](#email) |
@@ -65,16 +61,16 @@ Edit `.env`, then run `docker compose up -d`.
 Any SMTP server works. Set the `SMTP_*` values in `.env`, run `docker compose up -d`, then send yourself a test:
 
 ```bash
-docker compose exec mailer node index.js --test you@example.com
+docker compose exec api node server/index.js --test you@example.com
 ```
 
-Once `SMTP_HOST` is set, the app offers sign-in links, forgotten-password links and emailed roster invites, and athletes get a reminder 4 and 10 days after marking a pitch sent. Port 465 uses TLS from the start. On other ports the connection is upgraded to TLS, and the mailer refuses to send a password without it.
+Once `SMTP_HOST` is set, the app offers sign-in links, forgotten-password links and emailed roster invites, and athletes get a reminder 4 and 10 days after marking a pitch sent. Port 465 uses TLS from the start. On other ports the connection is upgraded to TLS, and the app refuses to send a password without it.
 
-- Sign-in, confirmation and password emails show the name, logo and colors from **Admin → Branding and billing** (`/admin/site`). A change takes up to a minute. The logo is loaded from your site, so it appears only where the reader can reach `PUBLIC_URL`. If the `functions` service is down, plain versions are sent instead.
+- Sign-in, confirmation and password emails show the name, logo and colors from **Admin → Branding and billing** (`/admin/site`). A change applies to the next email. The logo is loaded from your site, so it appears only where the reader can reach `PUBLIC_URL`.
 - Reminders run once a day. If the machine was off at that time, they go out when it is back. If the mail server is down, they are retried every hour.
 - Turning email on later doesn't flood anyone: a day-10 reminder is dropped after day 20, and existing invites are emailed only when you ask.
 - An invite that can't be delivered is tried five times over about five hours, then shows **Email failed** on `/team`.
-- `docker compose logs mailer` shows counts and errors, never addresses. To send everything due right now: `docker compose exec mailer node index.js --now`.
+- `docker compose logs api` shows counts and errors, never addresses. To send everything due right now: `docker compose exec api node server/index.js --now`.
 
 ### Charge for plans
 
@@ -97,7 +93,7 @@ Optional. Without it every feature is free. You need your own [Stripe](https://s
 - With billing on, saving a pitch needs an account, free accounts keep one saved pitch, and the tracker and reminders need a paid plan. A department needs a Team License, **including the administrator's own**. Nothing is deleted.
 - Turning billing off makes everything free again but does not cancel subscriptions. Cancel those in Stripe.
 - Running the script with a new price affects new buyers only. Existing subscribers keep theirs.
-- Every subscription is compared with Stripe when the `functions` service starts and once a day, which repairs anything missed while your server was offline. **Site** shows the last result and a button to check now.
+- Every subscription is compared with Stripe when the `api` service starts and once a day, which repairs anything missed while your server was offline. **Site** shows the last result and a button to check now.
 - Card numbers are entered on Stripe's pages and never reach your server.
 
 ### Putting it on the internet
@@ -123,7 +119,7 @@ The defaults suit a trusted LAN: plain HTTP and unconfirmed email addresses. Cre
 | `/healthz` | `200` when the app can query the migrated database, otherwise `503`. Point monitoring here |
 | `/livez` | `200` when the web server is up |
 
-`docker compose ps` shows each service; `docker compose logs auth rest web mailer` shows why one is failing.
+`docker compose ps` shows each service; `docker compose logs api web migrate` shows why one is failing.
 
 ## Back up
 
@@ -148,7 +144,7 @@ Old dumps are not deleted for you.
 
 - The dump is loaded beside the live database and swapped in only if it loads cleanly. A bad file changes nothing.
 - Anything saved after the backup disappears from the app. The replaced database is kept as `pitchkit_replaced` until the next restore. To delete it sooner: `docker compose exec db dropdb -U postgres pitchkit_replaced`.
-- **On a new machine:** clone the same or a newer version, put your saved `.env` in place (or run `init.sh`; people then sign in again), run `docker compose up -d --build`, then restore.
+- **On a new machine:** clone the same or a newer version, put your saved `.env` in place (or run `init.sh`), run `docker compose up -d --build`, then restore.
 
 Test a restore on a spare machine before you need one. Leave `SMTP_HOST` and `STRIPE_SECRET_KEY` empty there, or the copy will email your real athletes and act on your real Stripe account.
 
@@ -157,8 +153,10 @@ Test a restore on a spare machine before you need one. Leave `SMTP_HOST` and `ST
 ```bash
 ./selfhost/backup.sh
 git pull
-docker compose up -d --build
+docker compose up -d --build --remove-orphans
 ```
+
+**Coming from Sprint 9 or older:** `--remove-orphans` stops the old login, API, mailer and functions services, which this version replaces. Accounts, passwords and data stay; everyone signs in once more. `AUTH_DB_PASSWORD` and `JWT_SECRET` in `.env` are no longer used.
 
 If the database is on Postgres 17 or older, use the steps [below](#postgres-17-to-19) instead of the last line. Nothing is lost if you forget: the database refuses to start until you do.
 

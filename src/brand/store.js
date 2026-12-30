@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { supabase } from '../lib/supabase'
+import { rpc } from '../lib/api'
 import { LOGO_MAX, safeLogo } from './model'
 
 const NONE = { brand: null, is_admin: false, can_create_team: false }
@@ -9,9 +9,9 @@ export function useMyBrand(session) {
   const [state, setState] = useState(NONE)
   const userId = session?.user.id
   useEffect(() => {
-    if (!supabase || !userId) return
+    if (!userId) return
     let live = true
-    const load = () => supabase.rpc('my_brand').then(({ data, error }) => { if (live) setState({ ...(error || !data ? NONE : data), loaded: true }) })
+    const load = () => rpc('my_brand').then(({ data, error }) => { if (live) setState({ ...(error || !data ? NONE : data), loaded: true }) })
     load()
     window.addEventListener('pk-brand', load)
     return () => { live = false; window.removeEventListener('pk-brand', load) }
@@ -24,7 +24,7 @@ export const brandChanged = () => { site = null; window.dispatchEvent(new Event(
 // One request per page. undefined = loading; any failure means the PitchKit defaults.
 const PLAIN = { brand: null, needs_setup: false }
 let site = null
-const getSite = () => (site ??= supabase ? supabase.rpc('site_info').then(({ data, error }) => (error || !data ? PLAIN : data), () => PLAIN) : Promise.resolve(PLAIN))
+const getSite = () => (site ??= rpc('site_info').then(({ data, error }) => (error || !data ? PLAIN : data), () => PLAIN))
 export function useSite() {
   const [state, setState] = useState(undefined)
   useEffect(() => {
@@ -38,7 +38,7 @@ export function useSite() {
 }
 
 export async function setSiteBranding(b) {
-  const { error } = await supabase.rpc('set_site_branding', { p_name: b.name, p_logo: b.logo, p_primary: b.primary, p_secondary: b.secondary })
+  const { error } = await rpc('set_site_branding', { p_name: b.name, p_logo: b.logo, p_primary: b.primary, p_secondary: b.secondary })
   if (error) throw new Error(error.code === '42501' ? 'Only the administrator can change this.' : 'Could not save. Please try again.')
 }
 

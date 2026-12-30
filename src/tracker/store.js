@@ -1,33 +1,32 @@
-import { supabase } from '../lib/supabase'
+import { call, rpc } from '../lib/api'
 
-const COLS = 'id,business_name,contact,pitch_slug,status,deal_value,notes,sent_at,reminded_day4_at,reminded_day10_at,created_at'
 const fail = (msg) => { throw new Error(msg) }
 
 export async function listProspects() {
-  const { data, error } = await supabase.from('prospects').select(COLS).order('created_at', { ascending: false })
+  const { data, error } = await call('GET', 'prospects')
   if (error) fail('Could not load your prospects. Please try again.')
   return data
 }
 
 export async function addProspect(row) {
-  const { data, error } = await supabase.from('prospects').insert(row).select(COLS).single()
+  const { data, error } = await call('POST', 'prospects', row)
   if (error) fail('Could not add that prospect. Check the fields and try again.')
   return data
 }
 
 export async function updateProspect(id, patch) {
-  const { data, error } = await supabase.from('prospects').update(patch).eq('id', id).select(COLS).single()
+  const { data, error } = await call('PATCH', `prospects/${id}`, patch)
   if (error) fail('Could not save that change. Please try again.')
   return data
 }
 
 export async function deleteProspect(id) {
-  const { error } = await supabase.from('prospects').delete().eq('id', id)
+  const { error } = await call('DELETE', `prospects/${id}`)
   if (error) fail('Could not delete that prospect. Please try again.')
 }
 
 export async function listMyPitches() {
-  const { data, error } = await supabase.rpc('my_pitches')
+  const { data, error } = await rpc('my_pitches')
   if (error) fail('Could not load your pitches.')
   return data
 }

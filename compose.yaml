@@ -2,30 +2,19 @@
 # Guide and settings: SELF_HOSTING.md. Only `web` is published; state lives in the `db-data` volume.
 name: pitchkit
 
-x-db-env: &db-env
-  PGHOST: db
-  PGUSER: postgres
-  PGPASSWORD: ${POSTGRES_PASSWORD:?run ./selfhost/init.sh first}
-  PGDATABASE: pitchkit
-  API_DB_PASSWORD: ${API_DB_PASSWORD:?run ./selfhost/init.sh first}
-  AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?run ./selfhost/init.sh first}
-
 services:
-  web: # the app, and the only entry point: proxies /auth/v1, /rest/v1 and /functions/v1
+  web: # the app, and the only entry point: serves the pages and forwards /api
     build: { context: ., target: web }
     image: pitchkit-web:local
     restart: unless-stopped
     ports: ["${BIND_ADDRESS:-0.0.0.0}:${HTTP_PORT:-8080}:80"]
     environment:
-      AUTH_UPSTREAM: auth:9999
-      REST_UPSTREAM: rest:3000
-      FUNCTIONS_UPSTREAM: functions:8000
+      API_UPSTREAM: api:8000
       TRUSTED_PROXY: ${TRUSTED_PROXY:-127.0.0.1}
       SMTP_HOST: ${SMTP_HOST:-}
       DISCOVERY: ${DISCOVERY:-on}
     depends_on:
-      rest: { condition: service_healthy }
-      auth: { condition: service_healthy }
+      api: { condition: service_healthy }
 
   db:
     image: postgres:19-alpine
@@ -43,97 +32,28 @@ services:
       timeout: 5s
       retries: 40
 
-  # Two one-shot jobs. Both are idempotent and run again on every `docker compose up`.
-  db-roles:
-    image: postgres:19-alpine
-    command: ["sh", "/selfhost/db.sh", "roles"]
-    environment: *db-env
-    volumes: ["./selfhost:/selfhost:ro"]
+  # One-shot and idempotent: runs again on every `docker compose up`.
+  migrate:
+    build: { context: ., target: api }
+    image: pitchkit-api:local
+    command: ["node", "server/migrate.js"]
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/pitchkit
+      API_DB_PASSWORD: ${API_DB_PASSWORD:?run ./selfhost/init.sh first}
     depends_on:
       db: { condition: service_healthy }
 
-  migrate:
-    image: postgres:19-alpine
-    command: ["sh", "/selfhost/db.sh", "migrate"]
-    environment: *db-env
-    volumes: ["./selfhost:/selfhost:ro", "./supabase/migrations:/migrations:ro"]
-    depends_on:
-      auth: { condition: service_healthy } # creates auth.users, which the schema references
-
-  auth: # accounts and password hashing (MIT)
-    image: supabase/gotrue:v2.200.0
+  # Accounts, data, billing, business search, and the timed jobs: roster invites, day-4 and
+  # day-10 reminders, the daily Stripe check. Signs in to the database as a limited role.
+  api:
+    build: { context: ., target: api }
+    image: pitchkit-api:local
     restart: unless-stopped
     environment:
-      GOTRUE_API_HOST: 0.0.0.0
-      GOTRUE_API_PORT: 9999
-      API_EXTERNAL_URL: ${PUBLIC_URL:?run ./selfhost/init.sh first}
-      GOTRUE_SITE_URL: ${PUBLIC_URL}
-      GOTRUE_URI_ALLOW_LIST: ${PUBLIC_URL}/**
-      GOTRUE_DB_DRIVER: postgres
-      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${AUTH_DB_PASSWORD}@db:5432/pitchkit
-      GOTRUE_JWT_SECRET: ${JWT_SECRET:?run ./selfhost/init.sh first}
-      GOTRUE_JWT_AUD: authenticated
-      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
-      GOTRUE_JWT_ADMIN_ROLES: service_role
-      GOTRUE_JWT_EXP: 3600
-      GOTRUE_PASSWORD_MIN_LENGTH: 8
-      GOTRUE_DISABLE_SIGNUP: ${DISABLE_SIGNUP:-false}
-      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
-      GOTRUE_MAILER_AUTOCONFIRM: ${EMAIL_AUTOCONFIRM:-false}
-      GOTRUE_MAILER_URLPATHS_CONFIRMATION: /auth/v1/verify
-      GOTRUE_MAILER_URLPATHS_INVITE: /auth/v1/verify
-      GOTRUE_MAILER_URLPATHS_RECOVERY: /auth/v1/verify
-      GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: /auth/v1/verify
-      # Emails in the site's branding, fetched from `functions`. If it is down, GoTrue uses its plain ones.
-      GOTRUE_MAILER_TEMPLATES_CONFIRMATION: http://functions:8000/email/confirmation
-      GOTRUE_MAILER_TEMPLATES_RECOVERY: http://functions:8000/email/recovery
-      GOTRUE_MAILER_TEMPLATES_MAGIC_LINK: http://functions:8000/email/magic_link
-      GOTRUE_MAILER_TEMPLATES_INVITE: http://functions:8000/email/invite
-      GOTRUE_MAILER_TEMPLATES_EMAIL_CHANGE: http://functions:8000/email/email_change
-      GOTRUE_MAILER_TEMPLATES_REAUTHENTICATION: http://functions:8000/email/reauthentication
-      GOTRUE_MAILER_TEMPLATE_MAX_AGE: 1m # how long new branding takes to show
-      GOTRUE_RATE_LIMIT_HEADER: X-Real-IP
-      GOTRUE_SMTP_HOST: ${SMTP_HOST:-}
-      GOTRUE_SMTP_PORT: ${SMTP_PORT:-587}
-      GOTRUE_SMTP_USER: ${SMTP_USER:-}
-      GOTRUE_SMTP_PASS: ${SMTP_PASS:-}
-      GOTRUE_SMTP_ADMIN_EMAIL: ${SMTP_FROM:-}
-      GOTRUE_SMTP_SENDER_NAME: ${SMTP_SENDER_NAME:-PitchKit}
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:9999/health"]
-      interval: 3s
-      timeout: 5s
-      retries: 40
-    depends_on:
-      db-roles: { condition: service_completed_successfully }
-
-  rest: # HTTP API over the database functions (MIT)
-    image: postgrest/postgrest:v18.0
-    restart: unless-stopped
-    environment:
-      PGRST_DB_URI: postgres://authenticator:${API_DB_PASSWORD}@db:5432/pitchkit
-      PGRST_DB_SCHEMAS: public
-      PGRST_DB_ANON_ROLE: anon
-      PGRST_JWT_SECRET: ${JWT_SECRET}
-      PGRST_OPENAPI_MODE: disabled
-      PGRST_ADMIN_SERVER_PORT: 3001
-      PGRST_ADMIN_SERVER_HOST: localhost # `--ready` below can't use the wildcard default
-    healthcheck:
-      test: ["CMD", "postgrest", "--ready"]
-      interval: 3s
-      timeout: 5s
-      retries: 40
-    depends_on:
-      migrate: { condition: service_completed_successfully }
-
-  mailer: # roster invites and day-4/day-10 reminders; idles until SMTP_HOST is set
-    build: { context: ., target: mailer }
-    image: pitchkit-mailer:local
-    restart: unless-stopped
-    environment:
-      REST_URL: http://rest:3000
-      SITE_URL: ${PUBLIC_URL}
-      JWT_SECRET: ${JWT_SECRET}
+      DATABASE_URL: postgres://authenticator:${API_DB_PASSWORD}@db:5432/pitchkit
+      SITE_URL: ${PUBLIC_URL:?run ./selfhost/init.sh first}
+      EMAIL_AUTOCONFIRM: ${EMAIL_AUTOCONFIRM:-false}
+      DISABLE_SIGNUP: ${DISABLE_SIGNUP:-false}
       REMINDER_TIME: ${REMINDER_TIME:-09:00}
       REMINDER_TZ: ${REMINDER_TZ:-UTC}
       SMTP_HOST: ${SMTP_HOST:-}
@@ -142,18 +62,6 @@ services:
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-}
       SMTP_SENDER_NAME: ${SMTP_SENDER_NAME:-PitchKit}
-    depends_on:
-      rest: { condition: service_healthy }
-
-  functions: # Stripe billing (off until set up), business search near campus, and the branded auth emails
-    build: { context: ., target: functions }
-    image: pitchkit-functions:local
-    restart: unless-stopped
-    environment:
-      REST_URL: http://rest:3000
-      AUTH_URL: http://auth:9999
-      SITE_URL: ${PUBLIC_URL}
-      JWT_SECRET: ${JWT_SECRET}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       STRIPE_PRICE_PRO: ${STRIPE_PRICE_PRO:-}
@@ -164,7 +72,7 @@ services:
       NOMINATIM_URL: ${NOMINATIM_URL:-}
       OVERPASS_URL: ${OVERPASS_URL:-}
     depends_on:
-      rest: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
 
 volumes:
   db-data:

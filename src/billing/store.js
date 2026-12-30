@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { supabase } from '../lib/supabase'
+import { call, rpc } from '../lib/api'
 
 export async function getPlan() {
-  const { data, error } = await supabase.rpc('my_plan')
+  const { data, error } = await rpc('my_plan')
   if (error) throw new Error('Could not load your plan. Please try again.')
   return data
 }
@@ -19,10 +19,10 @@ function cachedPlan(userId) {
 
 // undefined = loading, null = unavailable
 export function usePlan(session) {
-  const [plan, setPlan] = useState(supabase ? undefined : null)
+  const [plan, setPlan] = useState(undefined)
   const userId = session === undefined ? undefined : session?.user.id ?? null
   useEffect(() => {
-    if (!supabase || userId === undefined) return
+    if (userId === undefined) return
     let live = true
     cachedPlan(userId).then((p) => live && setPlan(p)).catch(() => live && setPlan(null))
     return () => { live = false }
@@ -37,12 +37,8 @@ export function usePlan(session) {
 }
 
 async function billing(body) {
-  const { data, error } = await supabase.functions.invoke('billing', { body })
-  if (error) {
-    let msg
-    try { msg = (await error.context.json()).error } catch { /* network error or non-JSON */ }
-    throw new Error(msg || 'Could not reach billing. Please try again.')
-  }
+  const { data, error } = await call('POST', 'billing', body)
+  if (error) throw new Error(error.message)
   return data
 }
 

@@ -1,16 +1,14 @@
-// Runtime settings from /config.js. Self-hosted installs serve their own copy, so one
-// built image works at any address without rebuilding.
+// Settings the page needs before it asks the server. Self-hosted installs serve them in
+// /config.js, so one image works anywhere; other builds get them from vite.config.js.
+/* global __PITCHKIT_BUILD__ */
 const runtime = globalThis.__PITCHKIT__ ?? {}
+const built = typeof __PITCHKIT_BUILD__ === 'undefined' ? {} : __PITCHKIT_BUILD__
 
 export const selfHosted = runtime.selfHosted === true
-export const emailLinks = !selfHosted || runtime.email === true
-// Self-hosted installs send reminders and invites themselves once SMTP is set up.
-// Until then the UI must not promise any email.
+const settings = selfHosted ? runtime : built
+// The site can send email (SMTP is set up). Until then the UI must not promise any.
+export const emailLinks = settings.email === true
 export const emailReminders = emailLinks
-// Self-hosted operators can turn off the search near campus, which asks OpenStreetMap's servers.
-export const discovery = !selfHosted || runtime.discovery !== false
-export const emailInvites = selfHosted && emailLinks
-
-// Self-hosted: the API is on the same address as the page, and the key is only a label.
-export const apiUrl = selfHosted ? window.location.origin : import.meta.env.VITE_SUPABASE_URL
-export const apiKey = selfHosted ? 'self-hosted' : import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
+export const emailInvites = emailLinks
+// Operators can turn off the search near campus, which asks OpenStreetMap's servers.
+export const discovery = settings.discovery !== false

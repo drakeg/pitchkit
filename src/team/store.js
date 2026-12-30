@@ -1,4 +1,4 @@
-import { supabase } from '../lib/supabase'
+import { rpc as request } from '../lib/api'
 
 const MESSAGES = {
   P0401: 'Sign in to accept this invite.',
@@ -10,8 +10,7 @@ const MESSAGES = {
 }
 
 async function rpc(name, args, fallback) {
-  if (!supabase) throw new Error('Accounts are not configured on this site.')
-  const { data, error } = await supabase.rpc(name, args)
+  const { data, error } = await request(name, args)
   if (error) throw new Error(MESSAGES[error.code] ?? fallback)
   return data
 }

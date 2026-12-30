@@ -10,7 +10,7 @@ umask 077
 while IFS= read -r line; do
   case "$line" in
     PUBLIC_URL=*) echo "PUBLIC_URL=$URL" ;;
-    POSTGRES_PASSWORD=|API_DB_PASSWORD=|AUTH_DB_PASSWORD=|JWT_SECRET=) echo "$line$(openssl rand -hex 32)" ;;
+    POSTGRES_PASSWORD=|API_DB_PASSWORD=) echo "$line$(openssl rand -hex 32)" ;;
     *) printf '%s\n' "$line" ;;
   esac
 done < selfhost/.env.example > .env.tmp

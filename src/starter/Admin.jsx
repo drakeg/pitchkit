@@ -130,7 +130,7 @@ function Removals() {
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')
   const load = useCallback(async () => {
-    try { setRows(await q(sb.from('removal_requests').select('*').order('created_at', { ascending: false }).limit(500))) } catch { setError('Couldn\'t load removal requests.') }
+    try { setRows(await q(sb.removalRequests())) } catch { setError('Couldn\'t load removal requests.') }
   }, [])
   useEffect(() => { load() }, [load])
 

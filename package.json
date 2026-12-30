@@ -5,27 +5,31 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "api": "node server/index.js",
+    "db:migrate": "node server/migrate.js",
     "build": "vite build",
+    "vercel-build": "node server/migrate.js --deploy && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --test \"src/**/*.test.js\" \"supabase/functions/**/*.test.js\" \"selfhost/*/*.test.js\"",
-    "test:db": "supabase/tests/run.sh",
-    "stripe:setup": "node scripts/stripe-setup.mjs",
+    "test": "node --test \"src/**/*.test.js\" \"server/*.test.js\"",
+    "test:db": "db/tests/run.sh",
+    "stripe:setup": "node server/stripe-setup-cli.js",
     "test:selfhost": "selfhost/smoke.sh"
   },
   "dependencies": {
     "@fontsource/archivo": "^6.0.0",
     "@fontsource/inter": "^6.0.0",
-    "@supabase/supabase-js": "^2.120.1",
+    "nodemailer": "^11.4.1",
+    "pg": "^8.23.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "stripe": "^23.4.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "oxlint": "^1.97.0",
-    "stripe": "^23.4.0",
     "vite": "^8.4.3"
   }
 }

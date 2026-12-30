@@ -2,7 +2,7 @@
 import './starter.css'
 
 export { AuthProvider, useAuth } from './auth'
-export { RequireAuth } from './AuthPages'
+export { AuthLayout, RequireAuth } from './AuthPages'
 export { RemovalForm } from './RemovalForm'
 export { starterRoute } from './routes'
 export { Link, navigate, param, usePath } from './router'

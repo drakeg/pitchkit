@@ -1,4 +1,4 @@
-import { supabase } from './supabase'
+import { add } from './api'
 
 // Privacy-respecting funnel: one anonymous row per tab session with a coarse traffic source.
 // No cookies, IPs, user agents or identifiers. Skipped when Do Not Track / GPC is on.
@@ -19,10 +19,10 @@ export function getRef() {
 const optedOut = () => navigator.doNotTrack === '1' || window.doNotTrack === '1' || navigator.globalPrivacyControl === true
 
 export async function recordVisit() {
-  if (!supabase || optedOut()) return
+  if (optedOut()) return
   try {
     if (sessionStorage.getItem('pk_visit')) return
     sessionStorage.setItem('pk_visit', '1')
   } catch { /* storage blocked: still count once per load */ }
-  await supabase.from('page_visits').insert({ ref: getRef() })
+  await add('page_visits', { ref: getRef() })
 }

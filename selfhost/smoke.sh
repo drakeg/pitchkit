@@ -102,7 +102,7 @@ for f in due_reminders claim_invite_emails subscription_states; do
   eq "$(rpc "$f" '{}' | jq -r .code)" 42501 "anonymous call of $f"
 done
 NOBODY='"p_user_id":"00000000-0000-0000-0000-000000000000"'
-eq "$(rpc billing_settings "{$NOBODY}" | jq -r .code)" 42501 ""anonymous call of billing_settings"
+eq "$(rpc billing_settings "{$NOBODY}" | jq -r .code)" 42501 "anonymous call of billing_settings"
 eq "$(rpc set_billing_enabled "{$NOBODY,\"p_enabled\":true}" "$ADMIN" | jq -r .code)" 42501 "billing switch straight from a browser"
 for t in me prospects removal-requests; do eq "$(status "$URL/api/$t")" 401 "anonymous read of $t"; done
 eq "$(status "$URL/api/auth/signout" -H 'Origin: https://evil.test' -d '{}')" 403 "a request from another site"

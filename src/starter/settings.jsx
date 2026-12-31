@@ -10,8 +10,7 @@ const SettingsCtx = createContext({ settings: defaults, reload: () => {} })
 export function SettingsProvider({ children }) {
   const [saved, setSaved] = useState(null)
   const reload = useCallback(async () => {
-    if (!sb) return
-    const { data } = await sb.from('app_settings').select('*').maybeSingle()
+    const { data } = await sb.settings()
     if (data) setSaved(data)
   }, [])
   useEffect(() => { reload() }, [reload])

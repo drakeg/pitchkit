@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase } from './lib/supabase'
+import { add } from './lib/api'
 import { getRef, recordVisit } from './lib/analytics'
 import { recordView } from './starter'
 
@@ -65,9 +65,8 @@ function Capture({ source, tier = null, center = false, autoFocus = false }) {
     if (hp.current?.value) { setStatus('done'); return } // honeypot: drop silently
     const clean = email.trim().toLowerCase()
     if (!EMAIL_RE.test(clean)) { setStatus('invalid'); return }
-    if (!supabase) { setStatus('error'); return }
     setStatus('sending')
-    const { error } = await supabase.from('leads').insert({ email: clean, source, tier, ref: getRef() })
+    const { error } = await add('leads', { email: clean, source, tier, ref: getRef() })
     // 23505 = already on the list (case-insensitive unique email): show the same success.
     setStatus(error && error.code !== '23505' ? 'error' : 'done')
   }

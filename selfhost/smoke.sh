@@ -21,9 +21,12 @@ fail() { echo "FAILED: $*" >&2; exit 1; }
 eq() { [ "$1" = "$2" ] || fail "$3: expected '$2', got '$1'"; }
 status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 wait_healthy() { for _ in $(seq 60); do [ "$(status $URL/healthz)" = 200 ] && return; sleep 1; done; fail "not healthy"; }
-# rpc <name> <json> [access token]
-rpc() { curl -s "$URL/rest/v1/rpc/$1" -H 'apikey: self-hosted' -H "Authorization: Bearer ${3:-self-hosted}" -H 'Content-Type: application/json' -d "$2"; }
-auth() { curl -s "$URL/auth/v1/$1" -H 'apikey: self-hosted' -H 'Content-Type: application/json' -d "$2"; }
+# Sign-in answers with a cookie; these helpers pass its value around as the session.
+auth() { curl -s -D - -o "$WORK/body" "$URL/api/auth/$1" -H 'Content-Type: application/json' -d "$2" | sed -n 's/^[Ss]et-[Cc]ookie: pk_session=\([^;]*\).*/\1/p' | tr -d '\r'; }
+code() { jq -r '.code // "none"' "$WORK/body"; }
+# api <method> <path> [session] [json]
+api() { curl -s -X "$1" "$URL/api/$2" -H "Cookie: pk_session=${3:-}" -H 'Content-Type: application/json' ${4:+-d "$4"}; }
+rpc() { api POST "rpc/$1" "${3:-}" "$2"; }
 psql_() { docker compose exec -T db psql -v ON_ERROR_STOP=1 -qXtA -U postgres "$@"; }
 PITCH='{"p_profile":{},"p_business":{"name":"Biz"},"p_pitch":{"ask":{"amount":100},"deliverables":["post"]}}'
 
@@ -33,7 +36,7 @@ sed -i.bak "s/^HTTP_PORT=.*/HTTP_PORT=$PORT/" .env && rm .env.bak
 ! ./selfhost/init.sh "$URL" 2>/dev/null || fail "init.sh overwrote .env"
 docker compose up -d --build
 wait_healthy
-eq "$(curl -s $URL/healthz)" '{"status": "ok", "database": "ok"}' "health body"
+eq "$(curl -s $URL/healthz | jq -c '[.status, .database]')" '["ok","ok"]' "health body"
 eq "$(status $URL/livez)" 200 "liveness"
 eq "$(status $URL/setup)" 200 "SPA route"
 eq "$(status $URL/assets/nope.js)" 404 "missing asset"
@@ -44,11 +47,11 @@ step "first-run setup"
 eq "$(rpc admin_exists '{}')" false "needs setup"
 eq "$(rpc site_info '{}' | jq .needs_setup)" true "the app opens setup"
 SETUP='"data":{"setup_admin":"true"}' # what /setup sends
-ADMIN=$(auth signup "{\"email\":\"admin@smoke.test\",\"password\":\"correct-horse-1\",$SETUP}" | jq -r .access_token)
-[ "$ADMIN" != null ] || fail "sign up"
+ADMIN=$(auth signup "{\"email\":\"admin@smoke.test\",\"password\":\"correct-horse-1\",$SETUP}")
+[ -n "$ADMIN" ] || fail "sign up"
 eq "$(rpc is_owner '{}' "$ADMIN")" true "first account owns the site"
 eq "$(rpc admin_exists '{}')" true "setup closed"
-LATE=$(auth signup "{\"email\":\"late@smoke.test\",\"password\":\"correct-horse-9\",$SETUP}" | jq -r .access_token)
+LATE=$(auth signup "{\"email\":\"late@smoke.test\",\"password\":\"correct-horse-9\",$SETUP}")
 eq "$(rpc is_admin '{}' "$LATE")" false "second setup"
 eq "$(rpc admin_users '{}' "$LATE" | jq -r .code)" 42501 "user list is for administrators"
 
@@ -66,47 +69,47 @@ rpc set_site_branding '{"p_name":"City Sports","p_logo":null,"p_primary":"#0000a
 eq "$(rpc site_info '{}' | jq -r .brand.name)" "City Sports" "site branding when signed out"
 
 step "billing and branded email service, before Stripe is set up"
-bill() { curl -s "$URL/functions/v1/billing" -H "Authorization: Bearer $2" -d "{\"action\":\"$1\"}"; }
-eq "$(status "$URL/functions/v1/billing" -d '{"action":"settings"}')" 401 "billing needs a sign-in"
+bill() { api POST billing "$2" "{\"action\":\"$1\"}"; }
+eq "$(status "$URL/api/billing" -d '{"action":"settings"}')" 401 "billing needs a sign-in"
 eq "$(bill settings "$LATE" | jq -r .error)" "Only the administrator can change this." "billing settings are for the administrator"
 eq "$(bill settings "$ADMIN" | jq -c '[.enabled, .ready]')" '[false,false]' "billing starts off"
 eq "$(bill enable "$ADMIN" | jq -r .error)" "Billing is not configured yet." "billing can't be turned on without Stripe"
-eq "$(status "$URL/functions/v1/stripe-webhook" -d '{}')" 503 "webhook without Stripe"
-eq "$(status "$URL/functions/v1/health")" 404 "internal paths stay internal"
-eq "$(status "$URL/functions/v1/discover" -d '{"near":"Adrian MI"}')" 401 "business search needs a sign-in"
-eq "$(curl -s "$URL/functions/v1/discover" -H "Authorization: Bearer $LATE" -d '{"near":"x"}' | jq -r .error | cut -c1-17)" "Enter your campus" "business search answers"
+eq "$(status "$URL/api/stripe-webhook" -d '{}')" 503 "webhook without Stripe"
+eq "$(status "$URL/functions/v1/stripe-webhook" -d '{}')" 503 "webhook at its old address"
+eq "$(status "$URL/api/cron")" 403 "the schedule needs its secret"
+eq "$(status "$URL/api/discover" -d '{"near":"Adrian MI"}')" 401 "business search needs a sign-in"
+eq "$(api POST discover "$LATE" '{"near":"x"}' | jq -r .error | cut -c1-17)" "Enter your campus" "business search answers"
 psql_ -d pitchkit -c "insert into private.discovery_cache (key, result) values ('v1|3|smoke town', '{\"place\":\"Smoke Town\",\"miles\":3,\"businesses\":[]}')"
-eq "$(curl -s "$URL/functions/v1/discover" -H "Authorization: Bearer $LATE" -d '{"near":"Smoke  Town","miles":3}' | jq -r .place)" "Smoke Town" "cached business search"
+eq "$(api POST discover "$LATE" '{"near":"Smoke  Town","miles":3}' | jq -r .place)" "Smoke Town" "cached business search"
 eq "$(status "$URL/brand/logo")" 404 "no logo yet"
 rpc set_site_branding '{"p_name":"City Sports","p_logo":"data:image/png;base64,iVBORw0KGgo=","p_primary":"#0000aa","p_secondary":null}' "$ADMIN" >/dev/null
 eq "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$URL/brand/logo")" "200 image/png" "site logo for emails"
 
 step "disabled accounts and removal requests"
-GONE=$(auth signup '{"email":"gone@smoke.test","password":"correct-horse-4"}' | jq -r .access_token)
+GONE=$(auth signup '{"email":"gone@smoke.test","password":"correct-horse-4"}')
 GONE_ID=$(rpc admin_users '{"q":"gone@"}' "$ADMIN" | jq -r '.[0].user_id')
-prospect() { curl -s -o /dev/null -w '%{http_code}' "$URL/rest/v1/prospects" -H "Authorization: Bearer $GONE" -H 'Content-Type: application/json' -d '{"business_name":"Cafe"}'; }
+prospect() { status "$URL/api/prospects" -H "Cookie: pk_session=$GONE" -H 'Content-Type: application/json' -d '{"business_name":"Cafe"}'; }
 eq "$(prospect)" 201 "tracker before disabling"
 rpc admin_set_disabled "{\"target\":\"$GONE_ID\",\"disabled\":true}" "$ADMIN" >/dev/null
-eq "$(prospect)" 403 "tracker with a token from before disabling"
-eq "$(auth 'token?grant_type=password' '{"email":"gone@smoke.test","password":"correct-horse-4"}' | jq -r '.access_token // "none"')" none "disabled sign-in"
-eq "$(status "$URL/rest/v1/removal_requests" -H 'apikey: self-hosted' -H 'Prefer: return=minimal' -H 'Content-Type: application/json' -d '{"email":"gone@smoke.test"}')" 201 "removal request"
+eq "$(prospect)" 401 "tracker with a session from before disabling"
+auth signin '{"email":"gone@smoke.test","password":"correct-horse-4"}'; eq "$(code)" banned "disabled sign-in"
+eq "$(status "$URL/api/add/removal_requests" -H 'Content-Type: application/json' -d '{"email":"gone@smoke.test"}')" 201 "removal request"
 rpc admin_handle_removal '{"request_id":1,"delete_data":true}' "$ADMIN" >/dev/null
 eq "$(psql_ -d pitchkit -c "select count(*) from auth.users where email = 'gone@smoke.test'")" 0 "account deleted"
 
 step "closed doors"
 for f in due_reminders claim_invite_emails subscription_states; do
-  eq "$(status "$URL/rest/v1/rpc/$f" -H 'Content-Type: application/json' -d '{}')" 401 "anonymous call of $f"
+  eq "$(rpc "$f" '{}' | jq -r .code)" 42501 "anonymous call of $f"
 done
 NOBODY='"p_user_id":"00000000-0000-0000-0000-000000000000"'
-eq "$(status "$URL/rest/v1/rpc/billing_settings" -H 'Content-Type: application/json' -d "{$NOBODY}")" 401 "anonymous call of billing_settings"
+eq "$(rpc billing_settings "{$NOBODY}" | jq -r .code)" 42501 "anonymous call of billing_settings"
 eq "$(rpc set_billing_enabled "{$NOBODY,\"p_enabled\":true}" "$ADMIN" | jq -r .code)" 42501 "billing switch straight from a browser"
-for t in leads pitches teams subscriptions profiles removal_requests; do
-  eq "$(status "$URL/rest/v1/$t" -H 'apikey: self-hosted' -H 'Authorization: Bearer self-hosted')" 401 "anonymous read of $t"
-done
-eq "$(status "$URL/auth/v1/admin/users")" 404 "auth admin API"
+for t in me prospects removal-requests; do eq "$(status "$URL/api/$t")" 401 "anonymous read of $t"; done
+eq "$(status "$URL/api/auth/signout" -H 'Origin: https://evil.test' -d '{}')" 403 "a request from another site"
+eq "$(docker compose exec -T -e PGPASSWORD="$(sed -n 's/^API_DB_PASSWORD=//p' .env)" db psql -h 127.0.0.1 -U authenticator -d pitchkit -tAc 'select rolsuper from pg_roles where rolname = current_user')" f "the API's database login is limited"
 KEYS=$(psql_ -d pitchkit -c "select count(*) from private.rate_limits where bucket like 'ip:%'")
 rpc create_pitch "$PITCH" >/dev/null
-curl -s "$URL/rest/v1/rpc/create_pitch" -H 'X-Forwarded-For: 203.0.113.9' -H 'Content-Type: application/json' -d "$PITCH" >/dev/null
+curl -s "$URL/api/rpc/create_pitch" -H 'X-Forwarded-For: 203.0.113.9' -H 'X-Real-IP: 203.0.113.9' -H 'Content-Type: application/json' -d "$PITCH" >/dev/null
 eq "$(psql_ -d pitchkit -c "select count(*) from private.rate_limits where bucket like 'ip:%'")" "$KEYS" "forged X-Forwarded-For must not get a new rate limit"
 
 step "backup and restore"
@@ -120,7 +123,7 @@ eq "$(status $URL/healthz)" 200 "bad backup must not take the app down"
 ./selfhost/restore.sh "$DUMP" --yes
 wait_healthy
 eq "$(brand)" "State Athletics" "restored branding"
-ADMIN=$(auth 'token?grant_type=password' '{"email":"admin@smoke.test","password":"correct-horse-1"}' | jq -r .access_token)
+ADMIN=$(auth signin '{"email":"admin@smoke.test","password":"correct-horse-1"}')
 eq "$(rpc is_admin '{}' "$ADMIN")" true "restored admin can sign in"
 
 step "email confirmation"
@@ -129,23 +132,25 @@ sed -i.bak -e 's/^SMTP_HOST=.*/SMTP_HOST=mail/' -e 's/^SMTP_PORT=.*/SMTP_PORT=10
 docker compose up -d
 wait_healthy
 curl -s $URL/config.js | grep -q 'email: true' || fail "config.js after enabling email"
-eq "$(auth signup '{"email":"amy@smoke.test","password":"correct-horse-2"}' | jq -r '.access_token // "none"')" none "no session before confirming"
-for _ in $(seq 20); do
-  LINK=$(docker compose exec -T web wget -qO- http://mail:8025/view/latest.txt 2>/dev/null | grep -Eo "$URL/auth/v1/verify[^ )]+" | head -1) && [ -n "$LINK" ] && break; sleep 1
-done
-[ -n "${LINK:-}" ] || fail "no confirmation link at $URL in the email"
-curl -s -o /dev/null -w '%{redirect_url}' "$LINK" | grep -q "^$URL.*access_token=" || fail "confirmation link"
-
-step "password link, roster invites and reminders"
 mail_has() { # <recipient> <text>: waits for a message to <recipient> containing <text>, prints it
   for _ in $(seq 20); do
     M=$(docker compose exec -T web wget -qO- "http://mail:8025/view/latest.txt?query=to:$1" 2>/dev/null) && grep -q "$2" <<<"$M" && { echo "$M"; return; }; sleep 1
   done; fail "no email to $1 with '$2'"
 }
-auth "recover?redirect_to=$URL/reset" '{"email":"admin@smoke.test"}' >/dev/null
-mail_has admin@smoke.test "City Sports" >/dev/null # the site's name, from the branded template
-LINK=$(mail_has admin@smoke.test "$URL/auth/v1/verify" | grep -Eo "$URL/auth/v1/verify[^ )]+" | head -1)
-curl -s -o /dev/null -w '%{redirect_url}' "$LINK" | grep -q "^$URL/reset#.*access_token=" || fail "password link must open /reset"
+link_for() { mail_has "$1" "$2" | grep -Eo "$URL/link#[A-Za-z0-9_-]{43}" | head -1 | cut -d'#' -f2; }
+eq "$(auth signup '{"email":"amy@smoke.test","password":"correct-horse-2"}')" "" "no session before confirming"
+T=$(link_for amy@smoke.test 'Confirm your email')
+AMY=$(auth verify "{\"token\":\"$T\"}")
+eq "$(api GET auth/session "$AMY" | jq -r .user.email)" amy@smoke.test "the confirmation link signs in"
+auth verify "{\"token\":\"$T\"}"; eq "$(code)" link_expired "a link works once"
+
+step "password link, roster invites and reminders"
+auth recover '{"email":"admin@smoke.test"}'
+mail_has admin@smoke.test "City Sports" >/dev/null # the site's name
+RESET=$(auth verify "{\"token\":\"$(link_for admin@smoke.test 'Set a new password')\"}")
+eq "$(api POST auth/password "$RESET" '{"password":"correct-horse-7"}' | jq -r .user.email)" admin@smoke.test "new password"
+eq "$(api GET auth/session "$ADMIN")" null "a new password ends other sessions"
+ADMIN=$RESET
 rpc invite_athletes '{"p_emails":["zoe@smoke.test"]}' "$ADMIN" >/dev/null
 ID=$(rpc team_overview '{}' "$ADMIN" | jq '.members[] | select(.email == "zoe@smoke.test") | .id')
 eq "$(rpc email_invites "{\"p_ids\":[$ID]}" "$ADMIN")" 1 "queue an invite"
@@ -154,12 +159,12 @@ insert into public.prospects (user_id, business_name, status) select id, 'Smoke 
 set session_replication_role = replica; -- the trigger owns sent_at
 update public.prospects set sent_at = now() - interval '5 days';
 SQL
-docker compose exec -T mailer node index.js --now
+docker compose exec -T api node server/index.js --now
 mail_has zoe@smoke.test "$URL/join/" >/dev/null
 mail_has admin@smoke.test "Smoke Cafe" >/dev/null
 eq "$(psql_ -d pitchkit -c "select count(*) from public.prospects where reminded_day4_at is not null")" 1 "reminder marked"
-eq "$(docker compose exec -T mailer node index.js --now | jq -c .)" '{"invites":{"sent":0,"failed":0},"reminders":{"due":0,"sent":0,"failed":0}}' "nothing is sent twice"
-docker compose logs mailer | grep -q 'mailer ready: reminders daily at 09:00 UTC' || fail "mailer schedule"
+eq "$(docker compose exec -T api node server/index.js --now | jq -c .)" '{"invites":{"sent":0,"failed":0},"reminders":{"due":0,"sent":0,"failed":0}}' "nothing is sent twice"
+docker compose logs api | grep -q 'mailer ready: reminders daily at 09:00 UTC' || fail "mailer schedule"
 
 step "operator password reset (SELF_HOSTING.md)"
 psql_ -d pitchkit <<'SQL'
@@ -167,7 +172,7 @@ psql_ -d pitchkit <<'SQL'
 \set pw new-password-3
 update auth.users set encrypted_password = extensions.crypt(:'pw', extensions.gen_salt('bf', 10)) where email = lower(:'email');
 SQL
-[ "$(auth 'token?grant_type=password' '{"email":"admin@smoke.test","password":"new-password-3"}' | jq -r '.access_token // "none"')" != none ] || fail "sign in after reset"
+[ -n "$(auth signin '{"email":"admin@smoke.test","password":"new-password-3"}')" ] || fail "sign in after reset"
 
 step "recreate containers, data stays"
 docker compose down
@@ -190,17 +195,17 @@ STRIPE_PRICE_PRO=price_a
 STRIPE_PRICE_TEAM=price_b
 DISCOVERY=off
 ENV
-docker compose up -d --wait functions web
+docker compose up -d --wait api web
 curl -s $URL/config.js | grep -q 'discovery: false' || fail "config.js with business search off"
-eq "$(curl -s "$URL/functions/v1/discover" -H "Authorization: Bearer $LATE" -d '{"near":"Smoke Town"}' | jq -r .error)" "Business search is turned off on this site." "business search off"
-ADMIN=$(auth 'token?grant_type=password' '{"email":"admin@smoke.test","password":"new-password-3"}' | jq -r .access_token)
+eq "$(api POST discover "$LATE" '{"near":"Smoke Town"}' | jq -r .error)" "Business search is turned off on this site." "business search off"
+ADMIN=$(auth signin '{"email":"admin@smoke.test","password":"new-password-3"}')
 eq "$(bill settings "$ADMIN" | jq -r .problem)" "Billing is in test mode only." "a live key needs an explicit opt-in"
 sed -i.bak 's/sk_live_smoke/sk_test_smoke/' .env && rm .env.bak
-docker compose up -d --wait functions
+docker compose up -d --wait api
 eq "$(bill settings "$ADMIN" | jq -c '[.ready, .live]')" '[true,false]' "test key accepted"
-for _ in $(seq 20); do docker compose logs functions | grep -q 'stripe check' && break; sleep 1; done
-docker compose logs functions | grep -q 'stripe check stopped, retrying in an hour' || fail "Stripe check runs at start and reports a bad key"
-eq "$(status "$URL/functions/v1/stripe-webhook" -H 'stripe-signature: t=1,v1=00' -d '{}')" 400 "forged webhook"
+for _ in $(seq 20); do docker compose logs api | grep -q 'stripe check' && break; sleep 1; done
+docker compose logs api | grep -q 'stripe check stopped, retrying in an hour' || fail "Stripe check runs at start and reports a bad key"
+eq "$(status "$URL/api/stripe-webhook" -H 'stripe-signature: t=1,v1=00' -d '{}')" 400 "forged webhook"
 ! echo sk_test_x | ./selfhost/stripe-setup.sh 2>/dev/null || fail "Stripe setup must refuse a plain http address"
 
 step "upgrade an install that runs Postgres 17"

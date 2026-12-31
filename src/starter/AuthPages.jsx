@@ -8,10 +8,9 @@ import { signupMeta } from './track'
 import { Brand, Field, Footer, FormError, useTitle } from './ui'
 import { EMAIL_RE, MIN_PW, friendly, safeNext } from './util'
 
-const origin = () => window.location.origin
 const nextPath = () => safeNext(param('next'), config.appPath)
 
-function AuthLayout({ title, intro, children, foot }) {
+export function AuthLayout({ title, intro, children, foot }) {
   useTitle(title)
   return (
     <div className="st st-auth">
@@ -21,7 +20,7 @@ function AuthLayout({ title, intro, children, foot }) {
           <h1>{title}</h1>
           {configured
             ? <>{intro && <p className="st-muted">{intro}</p>}{children}</>
-            : <p className="st-error" role="alert">Supabase isn't connected. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY, then rebuild. See .env.example.</p>}
+            : <p className="st-error" role="alert">Accounts aren't set up on this site.</p>}
         </div>
         {configured && foot && <p className="st-small st-muted">{foot}</p>}
       </main>
@@ -52,21 +51,17 @@ function SignupForm({ setupAdmin = false }) {
     setStatus('sending')
     const extra = Object.fromEntries(config.signupFields.map((s) => [s.key, (f[s.key] || '').trim()]))
     const { data, error: err } = await sb.auth.signUp({
-      email: f.email.trim().toLowerCase(),
-      password: f.password,
-      options: {
-        emailRedirectTo: `${origin()}${home}`,
-        data: signupMeta({ ...extra, ...(setupAdmin ? { setup_admin: 'true' } : {}) }),
-      },
+      email: f.email.trim(), password: f.password, next: safeNext(param('next'), home),
+      data: signupMeta({ ...extra, ...(setupAdmin ? { setup_admin: 'true' } : {}) }),
     })
     if (err) { setStatus('idle'); setError(friendly(err)); return }
-    // With "Confirm email" off in Supabase, sign-up returns a session straight away.
-    if (data.session) { navigate(home, { replace: true }); return }
+    // The first admin, and everyone on a site that sends no email, is signed in straight away.
+    if (data.user) { navigate(setupAdmin ? home : nextPath(), { replace: true }); return }
     setStatus('done')
   }
 
   if (status === 'done') {
-    return <p className="st-notice" role="status"><b>Check your email.</b> We sent a confirmation link to {f.email.trim()}. Open it on this device to finish.</p>
+    return <p className="st-notice" role="status"><b>Check your email.</b> We sent a confirmation link to {f.email.trim()}. Open it to finish.</p>
   }
   return (
     <form className="st-form" onSubmit={onSubmit} noValidate>
@@ -84,7 +79,7 @@ function SignupForm({ setupAdmin = false }) {
 export function Signup() {
   const { settings } = useSettings()
   return (
-    <AuthLayout title="Create your account" intro={config.signupIntro} foot={<>Already have an account? <Link to="/login">Sign in</Link></>}>
+    <AuthLayout title="Create your account" intro={config.signupIntro} foot={<>Already have an account? <Link to={`/login${window.location.search}`}>Sign in</Link></>}>
       {settings.signups_enabled ? <SignupForm /> : <p>New accounts are closed right now.</p>}
     </AuthLayout>
   )
@@ -101,7 +96,7 @@ export function Setup() {
   return (
     <AuthLayout title={`Set up ${settings.app_name}`} intro="Create the first admin account. This page closes once an admin exists.">
       {state === 'checking' && <p className="st-muted">Checking…</p>}
-      {state === 'error' && <FormError>Setup can't reach the database. Has the migration been applied?</FormError>}
+      {state === 'error' && <FormError>Setup can't reach the database. Is DATABASE_URL set, and has the site been deployed since?</FormError>}
       {state === 'taken' && <p>Setup is already done. <Link to="/login">Sign in</Link>.</p>}
       {state === 'open' && <SignupForm setupAdmin />}
     </AuthLayout>
@@ -128,20 +123,20 @@ export function Login() {
     if (!EMAIL_RE.test(f.email.trim()) || !f.password) { setError('Enter your email and password.'); return }
     setStatus('sending')
     setError('')
-    const { error: err } = await sb.auth.signInWithPassword({ email: f.email.trim().toLowerCase(), password: f.password })
+    const { error: err } = await sb.auth.signIn(f.email.trim(), f.password)
     setStatus('idle')
     if (err) setError(friendly(err))
   }
 
   async function resend() {
-    const { error: err } = await sb.auth.resend({ type: 'signup', email: f.email.trim().toLowerCase(), options: { emailRedirectTo: `${origin()}${config.appPath}` } })
+    const { error: err } = await sb.auth.resend(f.email.trim(), nextPath())
     if (err) setError(friendly(err))
     else setResent(true)
   }
 
   const unconfirmed = error.startsWith('Confirm your email')
   return (
-    <AuthLayout title="Sign in" foot={<>New here? <Link to="/signup">Create an account</Link></>}>
+    <AuthLayout title="Sign in" foot={<>New here? <Link to={`/signup${window.location.search}`}>Create an account</Link></>}>
       <form className="st-form" onSubmit={onSubmit} noValidate>
         <Field label="Email" type="email" inputMode="email" autoComplete="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
         <Field label="Password" type="password" autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
@@ -156,20 +151,18 @@ export function Login() {
 }
 
 export function Reset() {
-  const { recovery, setRecovery, session } = useAuth()
+  const { recovery: choosing } = useAuth()
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
   const [error, setError] = useState('')
   const [status, setStatus] = useState('idle')
-  // The emailed link lands here with a recovery session.
-  const choosing = recovery || (session && window.location.hash.includes('type=recovery'))
 
   async function request(e) {
     e.preventDefault()
     if (!EMAIL_RE.test(email.trim())) { setError('Enter the email you signed up with.'); return }
     setStatus('sending')
     setError('')
-    const { error: err } = await sb.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo: `${origin()}/reset` })
+    const { error: err } = await sb.auth.recover(email.trim())
     if (err) { setStatus('idle'); setError(friendly(err)); return }
     setStatus('done')
   }
@@ -178,9 +171,8 @@ export function Reset() {
     e.preventDefault()
     if (pw.length < MIN_PW) { setError(`Use at least ${MIN_PW} characters.`); return }
     setStatus('sending')
-    const { error: err } = await sb.auth.updateUser({ password: pw })
+    const { error: err } = await sb.auth.setPassword(pw)
     if (err) { setStatus('idle'); setError(friendly(err)); return }
-    setRecovery(false)
     navigate(config.appPath, { replace: true })
   }
 
@@ -206,6 +198,26 @@ export function Reset() {
             <button className="st-btn st-btn--block" type="submit" disabled={status === 'sending'}>Send reset link</button>
           </form>
         )}
+    </AuthLayout>
+  )
+}
+
+// Where every emailed link lands. A button, because mail scanners open links by themselves
+// and each one works only once.
+export function OpenLink() {
+  const [token] = useState(() => window.location.hash.slice(1))
+  const [error, setError] = useState(token ? '' : 'This link is incomplete. Open it from the email again.')
+  const [busy, setBusy] = useState(false)
+  async function open() {
+    setBusy(true)
+    const { data, error: err } = await sb.auth.verify(token)
+    if (err) { setBusy(false); setError(err.message); return }
+    navigate(data.recovery ? '/reset' : safeNext(data.next, config.appPath), { replace: true })
+  }
+  return (
+    <AuthLayout title="Almost there" foot={<Link to="/login">Back to sign in</Link>}>
+      <FormError>{error}</FormError>
+      {!error && <button className="st-btn st-btn--block" disabled={busy} onClick={open}>Continue</button>}
     </AuthLayout>
   )
 }

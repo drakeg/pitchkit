@@ -31,7 +31,7 @@ Sprints run sequentially; scope and dates adjust to capacity. Each sprint record
 - [x] Case-insensitive unique email (duplicate signup shows success, stores one row)
 - [x] Footer attribution: "Developed by Mad Mallard Solutions · MIT License"
 - [x] Lightweight, privacy-respecting page analytics (visits → signups by `source`)
-- [ ] Vercel Production/Preview env vars set before the next `vercel --prod` (owner)
+- [x] ~~Vercel Production/Preview env vars set before the next `vercel --prod` (owner)~~ (dropped: Sprint 10 replaced the Supabase project)
 
 **Acceptance:** Clean checkout + `.env` pointing at a fresh Supabase/Postgres project reproduces the page and signup flow; CI green; no hardcoded project IDs in source.
 
@@ -64,7 +64,7 @@ Sprints run sequentially; scope and dates adjust to capacity. Each sprint record
 - [x] Follow-up reminders on day 4 and day 10 (`due_reminders` + `send-reminders` edge function; dry-run until an email provider is approved)
 - [x] PDF export of a pitch (print-to-PDF with print styles)
 - [x] Unlimited pitches, every business category (gated to Pro in Sprint 4); `create_pitch` rate limits
-- [ ] Apply migration to the Supabase project and deploy `send-reminders` (owner)
+- [x] ~~Apply migration to the Supabase project and deploy `send-reminders` (owner)~~ (dropped: Sprint 10 replaced the Supabase project)
 - [ ] Email provider account (Resend) + daily schedule (needs owner OK)
 
 **Acceptance:** Reminder emails send on schedule in a test environment; concurrent first-run setup attempts create exactly one admin; existing data survives redeploys.
@@ -97,7 +97,7 @@ Sprints run sequentially; scope and dates adjust to capacity. Each sprint record
 - [x] Backup, restore and upgrade scripts and docs (`selfhost/`); `/healthz` on self-hosted and Vercel deployments
 - [x] Branding for Team License departments: school name, logo, two colors, on the app, invites, shared pitches and PDFs
 - [x] `npm run test:db` in CI (Postgres 15 and 17) and a full self-host smoke test in CI
-- [ ] Apply migration `20261223010000_branding_health.sql` to the hosted Supabase project and redeploy (owner, after the Sprint 4 steps)
+- [x] ~~Apply migration `20261223010000_branding_health.sql` to the hosted Supabase project and redeploy (owner, after the Sprint 4 steps)~~ (dropped: Sprint 10 replaced the Supabase project)
 
 **Acceptance:** Fresh `docker compose up` on a LAN host reaches a working first-run setup and pitch flow.
 
@@ -113,7 +113,7 @@ Sprints run sequentially; scope and dates adjust to capacity. Each sprint record
 - [x] Install-wide name, logo and colors (`/admin`) on signed-out pages, the app, shared pitches and reminder footers
 - [x] First-run setup without a token: one form, first person to finish is the administrator, then closed for good
 - [x] Fonts bundled; a self-hosted install makes no outside requests from the browser
-- [ ] Apply migration `20261225170000_setup_site_branding_mail.sql` to the hosted Supabase project, redeploy, and open `/setup` at once (owner, after the Sprint 5 step)
+- [x] ~~Apply migration `20261225170000_setup_site_branding_mail.sql` to the hosted Supabase project, redeploy, and open `/setup` at once (owner, after the Sprint 5 step)~~ (dropped: Sprint 10 replaced the Supabase project)
 
 **Acceptance:** From a clean checkout with SMTP set, invites, password links and due reminders arrive once each; a mail outage loses nothing; signed-out pages show the site's branding.
 
@@ -129,7 +129,7 @@ Sprints run sequentially; scope and dates adjust to capacity. Each sprint record
 - [x] Billing on/off switch on `/admin`, refused until Stripe is set up correctly (hosted and self-hosted)
 - [x] Plan prices on `/billing` read from Stripe
 - [x] Postgres 19 for self-hosting, with `selfhost/upgrade-db.sh` for existing installs (replaces Renovate #18)
-- [ ] Apply migration `20261225190000_billing_admin.sql` to the hosted Supabase project and redeploy `billing` (owner, after the Sprint 6 step)
+- [x] ~~Apply migration `20261225190000_billing_admin.sql` to the hosted Supabase project and redeploy `billing` (owner, after the Sprint 6 step)~~ (dropped: Sprint 10 replaced the Supabase project)
 - [ ] Self-hosted purchase, cancel and portal against a real Stripe test account (owner)
 
 **Acceptance:** Every category gives a distinct, complete pitch; account emails show the site's branding; billing can't be turned on without a working Stripe setup; a Postgres 17 install upgrades with its data.
@@ -145,7 +145,7 @@ Sprints run sequentially; scope and dates adjust to capacity. Each sprint record
 - [x] Daily comparison of every subscription with Stripe (`resyncSubscriptions`): the self-hosted `functions` service runs it at start and daily, the hosted `billing-resync` function on a schedule; result and **Check with Stripe now** on `/admin`
 - [x] Business finder at `/discover`: OpenStreetMap search around a campus or town, by distance and category, chains hidden by default; one tap to pitch or track
 - [x] The builder remembers the athlete between pitches on the same device, until sign-out
-- [ ] Apply migration `20261226090000_resync_discovery.sql` to the hosted Supabase project (paused as of 2026-12-25), deploy `billing`, `billing-resync` and `discover`, and schedule the daily check (owner, after the Sprint 7 step)
+- [x] ~~Apply migration `20261226090000_resync_discovery.sql` to the hosted Supabase project (paused as of 2026-12-25), deploy `billing`, `billing-resync` and `discover`, and schedule the daily check (owner, after the Sprint 7 step)~~ (dropped: Sprint 10 replaced the Supabase project)
 - [ ] One live search against OpenStreetMap, and the daily check against a real Stripe test account
 
 **Acceptance:** At 320 px every tracker field is readable and editable without sideways scrolling; a purchase and a cancellation whose webhooks were lost are repaired by the next check, and a key for the wrong Stripe account locks nobody out; a campus search leads to a filled-in pitch in two taps.
@@ -162,8 +162,25 @@ Sprints run sequentially; scope and dates adjust to capacity. Each sprint record
 - [x] `is_active()` on every `prospects` policy, so a disabled account loses its tracker at once
 - [x] One site name for both admin forms; branding and billing at `/admin/site`
 - [x] Removal requests at `/privacy`, covering leads, invites and shared pitches; refused while a paid plan is live
-- [ ] Apply migration `20261229030000_auth_admin_starter.sql` to the hosted Supabase project, after the Sprint 6 to 8 migrations (needs owner approval; do not apply before)
+- [x] ~~Apply migration `20261229030000_auth_admin_starter.sql` to the hosted Supabase project, after the Sprint 6 to 8 migrations (needs owner approval; do not apply before)~~ (dropped: Sprint 10 replaced the Supabase project)
 
 **Acceptance:** An install with an administrator upgrades with setup closed and that person as owner; a re-run changes nothing; a fresh install has exactly one owner after concurrent setups; a disabled account can't read or change its tracker with a token it already holds.
 
 **Outcome (PR):** Unit and database tests pass, including an upgrade from the Sprint 8 schema. Sign-in, setup, reset, invites, admin and phone widths were run in Chromium against a mocked API. The self-host smoke test covers the real auth server in CI. Not run: the hosted Supabase project.
+
+## Sprint 10 — Our own sign-in, on plain Postgres
+
+**Goal:** PitchKit depends on no other company for logins, and its database can live on Neon or anywhere else.
+
+- [x] Own accounts: scrypt passwords, HttpOnly cookie sessions, single-use emailed links, attempt limits (`server/auth.js`)
+- [x] One Node API for Vercel and self-hosting, in place of the login, REST, mailer and functions services
+- [x] Same tables, functions and access rules; a new migrate script runs them on Neon, Docker or any Postgres 15+
+- [x] Production deploys update the database first and stop if that fails
+- [x] Self-hosted installs keep their accounts and passwords
+- [x] Disabling an account ends its sessions at once
+- [ ] Connect Neon in the Vercel project, deploy, open `/setup` (owner)
+- [ ] SMTP settings and `CRON_SECRET` in Vercel, for emailed links, reminders and the daily Stripe check (owner, optional)
+
+**Acceptance:** No code or service from an outside login provider remains; a fresh database goes from nothing to a signed-in administrator without an email or a code; every sign-in flow works in a browser against the real API.
+
+**Outcome (PR):** Unit, database and browser runs pass, the browser against the real API, a real database with a non-superuser owner as on Neon, and a local mail server. Not yet run: Neon itself and a Vercel deployment.

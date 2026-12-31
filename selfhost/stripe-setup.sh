@@ -27,11 +27,11 @@ case "$KEY" in
 esac
 
 export STRIPE_SECRET_KEY=$KEY PRO_PRICE=$PRO TEAM_PRICE=$TEAM
-MADE=$(docker compose run --rm --no-deps -T -e STRIPE_SECRET_KEY -e PRO_PRICE -e TEAM_PRICE functions node stripe-setup.js < /dev/null)
+MADE=$(docker compose run --rm --no-deps -T -e STRIPE_SECRET_KEY -e PRO_PRICE -e TEAM_PRICE api node server/stripe-setup-cli.js < /dev/null)
 grep -q '^STRIPE_WEBHOOK_SECRET=.' <<<"$MADE" || { echo "Stripe setup did not finish; .env is unchanged." >&2; exit 1; }
 
 umask 077
 { grep -vE '^STRIPE_(SECRET_KEY|WEBHOOK_SECRET|PRICE_PRO|PRICE_TEAM|ALLOW_LIVE)=' .env
   echo "STRIPE_SECRET_KEY=$KEY"; echo "$MADE" | grep -E '^STRIPE_[A-Z_]+=[A-Za-z0-9_]+$'; echo "STRIPE_ALLOW_LIVE=${LIVE:-false}"; } > .env.tmp
 mv .env.tmp .env
-echo "Saved to .env. Next: docker compose up -d, then turn billing on at $URL/admin"
+echo "Saved to .env. Next: docker compose up -d, then turn billing on at $URL/admin/site"

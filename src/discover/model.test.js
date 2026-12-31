@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { RADII, categoryOf } from '../../supabase/functions/_shared/discover.js'
+import { RADII, categoryOf } from '../../server/discover.js'
 import { TEMPLATES } from '../pitch/templates.js'
 import { DISTANCES, countByCategory, filterBusinesses, toPitchBusiness, toProspect } from './model.js'
 

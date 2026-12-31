@@ -8,7 +8,7 @@
 
 Local sponsor pitches for small-college athletes. PitchKit helps D2, D3, NAIA and JUCO athletes turn their profile into a clear, priced offer a nearby business can say yes to, then keeps them following up until the deal closes.
 
-**Status:** Sprint 9 — pitch builder with a template per business category, business finder, accounts, an admin area, prospect tracker, Stripe test-mode billing, Team License rosters, department and site branding, and Docker Compose self-hosting with reminder emails (see [SPRINTS.md](SPRINTS.md)). The landing page at **https://pitchkit-topaz.vercel.app** still collects founding-user signups.
+**Status:** Sprint 10 — pitch builder with a template per business category, business finder, accounts, an admin area, prospect tracker, Stripe test-mode billing, Team License rosters, department and site branding, and Docker Compose self-hosting with reminder emails (see [SPRINTS.md](SPRINTS.md)). The landing page at **https://pitchkit-topaz.vercel.app** still collects founding-user signups.
 
 ## Plans (as shown on the landing page)
 
@@ -21,11 +21,11 @@ Local sponsor pitches for small-college athletes. PitchKit helps D2, D3, NAIA an
 ## How it works today
 
 - Vite + React single-page landing page (`src/App.jsx`, `src/index.css`)
-- Email captures write `{ email, source, tier, ref }` to the Supabase `leads` table using the public publishable key (`src/lib/supabase.js`, configured from env)
+- Email captures write `{ email, source, tier, ref }` to the `leads` table through the site's own API (`server/app.js`)
 - Email is unique case-insensitively; a repeat signup shows the same success message and stores no second row
 - Visit → signup funnel: one anonymous `page_visits` row per tab session with a coarse traffic source (`utm_source` or referrer host). No cookies, IPs or user agents; skipped under Do Not Track / Global Privacy Control
 - Row-level security allows inserts only; anonymous clients cannot read leads, visits or the reporting views
-- Hosted on Vercel; any static host works (`dist/` after build)
+- Pages and API run together on Vercel (`api/index.js`) with a Neon database, or on any machine with Node or Docker and Postgres
 
 ## Pitch builder (Sprint 2)
 
@@ -41,11 +41,11 @@ Local sponsor pitches for small-college athletes. PitchKit helps D2, D3, NAIA an
 
 - Data comes from OpenStreetMap through Nominatim and Overpass, called from the server, so no key or paid account is needed. Those servers receive the place typed in, the site's address and the server's IP, and nothing about the athlete. Coverage varies by town, and typing a business in always works.
 - Answers are cached for 30 days. Limits per hour: 20 new searches per account, 200 per site. Requests are spaced at least a second apart, as the public servers require. For heavy use, run your own and set the addresses below.
-- Hosted: `supabase functions deploy discover --no-verify-jwt` (it checks the session itself). Optional secrets: `SITE_URL`, `DISCOVERY=off`, `NOMINATIM_URL`, `OVERPASS_URL`.
+- Optional settings: `SITE_URL`, `DISCOVERY=off`, `NOMINATIM_URL`, `OVERPASS_URL`.
 
 ## Accounts, tracker and reminders (Sprint 3)
 
-- `/login`, `/signup` — email + password (Supabase Auth; passwords are hashed by Supabase, min 8 chars). `/login/link` emails a sign-in link instead.
+- `/login`, `/signup` — email + password (min 8 chars). `/login/link` emails a sign-in link instead, once email is set up.
 - `/admin` — users (disable, make admin), stats, removal requests, settings, activity, and **Branding and billing** (`/admin/site`)
 - `/privacy` — form to ask for removal of an account and its data
 - `/tracker` — prospect tracker: business, status (drafted / sent / follow-up / yes / no), deal value, pipeline and won totals, notes, search and CSV download. Rows are owner-only by RLS. Signed-in pitches are saved to the account and added to the tracker automatically.
@@ -59,35 +59,31 @@ A fresh database has no administrator and ships no default credentials.
 1. Open `/setup` right after deploying and create the administrator account. There is no token or code. A self-hosted install opens this page by itself.
 2. The first person to finish becomes the owner and setup closes in the same transaction, so concurrent attempts produce exactly one. Later sign-ups are ordinary users. The owner can make others administrators at `/admin`.
 
-**Do it before sharing the address**, because until then anyone who opens `/setup` can claim the site. Re-running migrations and redeploying never reopen setup. **Deleting the only administrator's account from the database or the Supabase dashboard does**, so make someone else the owner first.
+**Do it before sharing the address**, because until then anyone who opens `/setup` can claim the site. Re-running migrations and redeploying never reopen setup. **Deleting the only administrator's account from the database does**, so make someone else the owner first.
 
 **Recovery** (lost administrator), as the database owner, for an existing account: `update public.profiles set is_admin = true, is_owner = true where email = 'you@example.com';`
 
-### Accounts and the auth starter
+### How sign-in works
 
-Sign-in, sign-up, setup, password reset and `/admin` come from [madmallard-auth-starter](https://github.com/drakeg/madmallard-auth-starter), copied unchanged into `src/starter/`. To update, replace that folder; keep PitchKit's changes in `src/starter.config.js` and `src/auth/`. Roles are in `public.profiles`. The older `public.admins` table is no longer read.
+Sign-in is PitchKit's own code. No other company is involved, and none can lock you or your users out.
+
+- **Passwords** are hashed with scrypt, built into Node (`server/passwords.js`).
+- **Sessions** are random tokens in an HttpOnly cookie. The database stores only their hashes and checks them on every request, so signing out or disabling an account works at once. They last 60 days from the last visit.
+- **Emailed links** (confirm, sign in, new password) work once and expire within an hour, or a day for confirming.
+- **Attempts are limited** per address and per account.
+- **Without email set up**, accounts work as soon as they are created, and the emailed links are hidden. The administrator never needs an email to get in.
+
+The pages and `/admin` started as a copy of [madmallard-auth-starter](https://github.com/drakeg/madmallard-auth-starter) and live in `src/starter/`; the server side is `server/auth.js`. Roles are in `public.profiles`. The older `public.admins` table is no longer read.
 
 ### Forgotten password
 
-`/reset` emails a link that opens the same page, where the person sets a new password. Their other devices are signed out. On Supabase, allow `https://<your-site>/**` under Auth → URL Configuration.
+`/reset` emails a link that opens the same page, where the person sets a new password. Their other devices are signed out. It needs email to be set up.
 
 ### Reminders
 
-When a prospect is marked **Sent**, the athlete gets a follow-up email on day 4 and day 10 (day 4 is skipped once day 10 has come, day 10 is dropped after day 20; *Yes*/*No* stops reminders). Due rows come from `due_reminders()`; the edge function `supabase/functions/send-reminders` (hosted) or the `mailer` service over SMTP ([self-hosted](SELF_HOSTING.md#email)) sends them and records each with `mark_reminder_sent()`.
+When a prospect is marked **Sent**, the athlete gets a follow-up email on day 4 and day 10 (day 4 is skipped once day 10 has come, day 10 is dropped after day 20; *Yes*/*No* stops reminders). They go out over your own mail server.
 
-For the hosted function:
-
-- Secrets: `CRON_SECRET` (required), `SITE_URL`, and `RESEND_API_KEY` + `REMINDER_FROM`. Without the Resend pair the function runs in **dry-run mode** (reports counts, sends and marks nothing).
-- Deploy: `supabase functions deploy send-reminders --no-verify-jwt` (the function checks `x-cron-secret` itself).
-- Schedule daily with `pg_cron` + `pg_net`, keeping the secret in Vault:
-
-```sql
-select cron.schedule('pitchkit-reminders', '0 14 * * *', $$
-  select net.http_post(
-    url := 'https://<project-ref>.supabase.co/functions/v1/send-reminders',
-    headers := jsonb_build_object('x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'pitchkit_cron_secret')));
-$$);
-```
+On Vercel, set the `SMTP_*` settings and `CRON_SECRET` (any long random text). `vercel.json` runs `/api/cron` daily at 14:00 UTC; it sends reminders and does the Stripe check. Self-hosted installs run both by themselves ([email guide](SELF_HOSTING.md#email)).
 
 ## Billing (Sprint 4)
 
@@ -108,43 +104,27 @@ A failed payment (`past_due`) keeps access while Stripe retries the card. When a
 
 1. Create the products, prices, portal settings and webhook in your Stripe **test** account. Secrets go to a gitignored file, not the terminal:
    ```bash
-   STRIPE_SECRET_KEY=sk_test_... SUPABASE_URL=https://<project-ref>.supabase.co npm run stripe:setup
+   STRIPE_SECRET_KEY=sk_test_... SITE_URL=https://<your site> npm run --silent stripe:setup > .env.stripe
    ```
-2. Apply the migration, then set the secrets and deploy (both functions check their caller themselves):
-   ```bash
-   supabase secrets set --env-file supabase/functions/.env.stripe
-   supabase functions deploy billing --no-verify-jwt
-   supabase functions deploy stripe-webhook --no-verify-jwt
-   ```
+2. Add the lines in `.env.stripe`, and your `STRIPE_SECRET_KEY`, to the Vercel project's environment variables, then deploy.
 3. On `/admin/site`, choose **Turn billing on**. It checks the key, prices and webhook secret first. Turn it off there to unlock everything again.
 
    Self-hosted installs use `./selfhost/stripe-setup.sh` instead of steps 1 and 2 ([guide](SELF_HOSTING.md#charge-for-plans)).
 4. Buy with card `4242 4242 4242 4242` at `/billing`.
 
-| Function secret | Required | Purpose |
+| Setting | Required | Purpose |
 | --- | --- | --- |
 | `STRIPE_SECRET_KEY` | yes | Test key. A live key is refused unless `STRIPE_ALLOW_LIVE=true` |
 | `STRIPE_WEBHOOK_SECRET` | yes | Webhook signature check |
 | `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM` | yes | Price ids |
-| `SITE_URL` | no | Where Stripe sends people back; defaults to production |
+| `SITE_URL` | no | Where Stripe sends people back; defaults to the Vercel production address |
 | `STRIPE_FOUNDING_COUPON` | no | Coupon id applied to Athlete Pro for confirmed emails in `leads`. Set `private.app_settings.founding_cutoff` to stop later signups from qualifying |
 
-Keep **Confirm email** on in Supabase Auth: invites and founding pricing rely on confirmed addresses. In Supabase Auth → URL Configuration, allow `https://<your-site>/**` so sign-in links can return to `/join/...`. Before going live, clear test data: `delete from public.subscriptions; delete from public.billing_customers;`.
+Set up email before selling: invites and founding pricing rely on confirmed addresses, and without email an address is taken at its word. Before going live, clear test data: `delete from public.subscriptions; delete from public.billing_customers;`.
 
 ### Daily Stripe check
 
-Stripe retries a failed webhook for up to three days. For longer outages, a daily check compares every subscription with Stripe and corrects what differs. A plan Stripe doesn't list is reported on `/admin/site`, not ended, because the usual cause is a key for another account. **Check with Stripe now** on `/admin/site` runs it at any time. Self-hosted installs run it at start and daily by themselves. Hosted:
-
-```bash
-supabase functions deploy billing-resync --no-verify-jwt   # checks x-cron-secret itself; uses CRON_SECRET and the billing secrets
-```
-```sql
-select cron.schedule('pitchkit-billing-resync', '30 7 * * *', $$
-  select net.http_post(
-    url := 'https://<project-ref>.supabase.co/functions/v1/billing-resync', timeout_milliseconds := 120000,
-    headers := jsonb_build_object('x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'pitchkit_cron_secret')));
-$$);
-```
+Stripe retries a failed webhook for up to three days. For longer outages, a daily check compares every subscription with Stripe and corrects what differs. A plan Stripe doesn't list is reported on `/admin/site`, not ended, because the usual cause is a key for another account. **Check with Stripe now** on `/admin/site` runs it at any time. Self-hosted installs run it at start and daily by themselves; on Vercel it is part of the daily `/api/cron`.
 
 ## Department branding (Sprint 5)
 
@@ -160,7 +140,7 @@ On `/admin/site`, an administrator sets a name, logo and colors for the whole in
 
 ## Self-hosting
 
-Run the whole app on your own machine with Docker, without Vercel or Supabase accounts:
+Run the whole app on your own machine with Docker, without any account anywhere:
 
 ```bash
 git clone https://github.com/drakeg/pitchkit && cd pitchkit
@@ -172,32 +152,29 @@ docker compose up -d --build
 
 ## Health check
 
-`GET /healthz` returns `200 {"status":"ok","database":"ok"}` when the app can query a migrated database, otherwise `503`. Self-hosted installs answer it from nginx, Vercel from `api/health.js`. Self-hosted installs also have `/livez`, which only says the web server is up.
+`GET /healthz` returns `200 {"status":"ok","database":"ok"}` when the app can query a migrated database, otherwise `503`. Self-hosted installs answer it from nginx, Vercel from the API. Self-hosted installs also have `/livez`, which only says the web server is up.
 
 ## Setup
 
-Prerequisites: Node.js 20.19+ (22 recommended) and npm.
+Prerequisites: Node.js 22+, npm and a Postgres 15+ database.
 
 ```bash
 npm ci
-npm run dev       # http://localhost:5173 (add --host for LAN testing)
+export DATABASE_URL=postgres://user:password@localhost:5432/pitchkit
+npm run db:migrate
+npm run api       # the API on port 8000; leave it running
+npm run dev       # in another terminal: http://localhost:5173 (add --host for LAN testing)
 npm run lint
 npm test          # node:test unit tests
 npm run build     # outputs dist/
 npm run preview
 ```
 
-### Run against your own Supabase project
-
-1. Create a Supabase project and apply the SQL in [`supabase/migrations/`](supabase/migrations) in filename order (SQL editor, `psql`, or `supabase db push`).
-2. `cp .env.example .env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (publishable/anon key only — never a service-role key).
-3. `npm run dev` and submit an email; a row appears in `leads`.
-
-Without the env vars the page still builds and renders, but signups show an error and the console explains what is missing.
+Open `/setup` to create the administrator. All settings are in [`.env.example`](.env.example).
 
 ### Signup reporting
 
-Run in the Supabase SQL editor (owner access; test addresses `pitchkit-test+*@example.com` are excluded):
+Run in Neon's SQL editor or `psql` (owner access; test addresses `pitchkit-test+*@example.com` are excluded):
 
 ```sql
 select * from signup_funnel;      -- visits, signups and conversion % by traffic source
@@ -206,17 +183,19 @@ select * from signups_by_source;  -- signups by capture point and chosen tier
 
 ## Deploy
 
-Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for the Production and Preview environments in the Vercel project (Vite inlines them at build time), then:
+1. In the Vercel project: **Storage → Create Database → Neon** (free plan), and connect it to the project. That sets `DATABASE_URL`.
+2. Deploy: `vercel --prod`. The build creates or updates the tables first. If that fails, or there is no database, the deploy stops and the running site stays as it is.
+3. Open `/setup` at once and create the administrator.
 
-```bash
-vercel --prod
-```
+Optional, in the project's environment variables: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` for email, and `CRON_SECRET` for the daily jobs. Deploy again after changing them.
+
+Preview deployments never change the database, but they use the one they are connected to.
 
 ## Testing
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs lint, unit tests and the build, `npm run test:db` on Postgres 15, 17 and 19, and `npm run test:selfhost` on pushes to `main` and on PRs.
 
-`npm run test:db` applies every migration to a throwaway local Postgres (15+; set `PGHOST`/`PGPORT`, user `postgres`) with a small Supabase stub, then tests first-run setup (repeat, 12-way concurrent, moving an older install onto the auth starter, re-run), tracker RLS, day-4/day-10 reminder scheduling, `create_pitch` rate limits, plan gating, and the purchase, upgrade, cancel and roster invite flows, the daily Stripe check, business search limits, branding, the invite email queue and the health check (needs `npm ci`; Stripe is simulated in memory).
+`npm run test:db` applies every migration to a throwaway local Postgres (15+; set `PGHOST`/`PGPORT`, user `postgres`) with the same migrate script a deploy uses, then tests our own sign-in (sign-up, links, reset, sessions, limits, requests from other sites), first-run setup (repeat, 12-way concurrent, moving an older install onto the auth starter, re-run), tracker RLS, day-4/day-10 reminder scheduling, `create_pitch` rate limits, plan gating, and the purchase, upgrade, cancel and roster invite flows, the daily Stripe check, business search limits, branding, the invite email queue and the health check (needs `npm ci`; Stripe is simulated in memory).
 
 `npm run test:selfhost` builds the Compose stack in a clean checkout and checks install, first-run setup, branding, email confirmation, password links, invites, reminders, backup and restore, restarts, a database outage, billing guards and the Postgres 17 to 19 upgrade (needs Docker, `curl` and `jq`).
 

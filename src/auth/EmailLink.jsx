@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { emailLinks } from '../lib/config'
-import { supabase } from '../lib/supabase'
+import { auth } from '../lib/api'
 import { Link, param, starterRoute, useSettings } from '../starter'
 import { config } from '../starter.config'
 import { safeNext } from '../starter/util'
@@ -11,7 +11,7 @@ export function LoginPage() {
   return (
     <div className="st login-page">
       {starterRoute('/login')}
-      {supabase && emailLinks && <p className="st-small login-alt"><Link to={`/login/link${window.location.search}`}>Email me a sign-in link instead</Link></p>}
+      {emailLinks && <p className="st-small login-alt"><Link to={`/login/link${window.location.search}`}>Email me a sign-in link instead</Link></p>}
     </div>
   )
 }
@@ -25,18 +25,12 @@ export function EmailLink() {
 
   async function submit(e) {
     e.preventDefault()
-    if (!supabase) return setMsg({ err: true, text: 'Accounts are not configured on this site.' })
     setBusy(true); setMsg(null)
-    const { error } = await supabase.auth.signInWithOtp({
-      email: email.trim().toLowerCase(),
-      options: { emailRedirectTo: `${window.location.origin}${safeNext(param('next'), config.appPath)}`, shouldCreateUser: settings.signups_enabled },
-    })
+    const { error } = await auth.sendLink(email.trim(), safeNext(param('next'), config.appPath))
     setBusy(false)
+    if (error) return setMsg({ err: true, text: error.message })
     // With sign-ups closed, don't tell strangers which addresses have an account.
-    if (!error || error.code === 'otp_disabled') {
-      return setMsg({ text: settings.signups_enabled ? 'Check your email for a sign-in link.' : `If ${email.trim()} has an account, a sign-in link is on its way.` })
-    }
-    setMsg({ err: true, text: error.status === 429 ? 'Please wait a minute before asking for another link.' : 'Could not send the link. Please try again.' })
+    setMsg({ text: settings.signups_enabled ? 'Check your email for a sign-in link.' : `If ${email.trim()} has an account, a sign-in link is on its way.` })
   }
 
   return (

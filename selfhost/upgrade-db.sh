@@ -41,7 +41,7 @@ undo() {
 }
 trap undo EXIT
 
-docker compose down # nothing may write between the dump and the switch
+docker compose down --remove-orphans # nothing may write between the dump and the switch
 docker run -d --name "$TEMP" -v "$VOLUME:/var/lib/postgresql/data" "postgres:$OLD-alpine" > /dev/null
 for _ in $(seq 60); do docker exec "$TEMP" pg_isready -q -U postgres -d pitchkit && break; sleep 1; done
 docker exec "$TEMP" pg_dump -U postgres -Fc pitchkit > "$DUMP.part"
